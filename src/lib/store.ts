@@ -1,6 +1,8 @@
 /** Everything the app remembers, kept in localStorage on the phone. */
 import { useCallback, useEffect, useState } from "react";
 import type { Accent } from "./speech";
+import type { SentenceItem } from "./bank";
+import { splitSentences } from "./text";
 import { SAMPLES } from "../samples";
 
 export interface Settings {
@@ -9,6 +11,7 @@ export interface Settings {
   autoPlay: boolean;
   splitLong: boolean;
   preferOffline: boolean;
+  showZh: boolean;
 }
 
 export interface PracticeText {
@@ -21,6 +24,10 @@ export interface PracticeText {
   /** Best grade per sentence index, e.g. { 0: "4+" }. Reset when the text is edited. */
   best: Record<number, string>;
   updated: number;
+  /** Ready-made sentences (sentence bank); when present the body is not split. */
+  items?: SentenceItem[];
+  /** Set for sentence-bank texts: which topic and level, and which batch number. */
+  bank?: { topic: string; level: number; batch: number };
 }
 
 export interface WeakWord {
@@ -42,6 +49,8 @@ export interface Data {
   currentId: string;
   words: Record<string, WeakWord>;
   days: Record<string, DayStats>;
+  /** Next sentence position per sentence-bank topic|level. */
+  bankCursor: Record<string, number>;
 }
 
 const KEY = "echo-data-v1";
@@ -53,11 +62,12 @@ export const DEFAULT_SETTINGS: Settings = {
   autoPlay: true,
   splitLong: true,
   preferOffline: true,
+  showZh: true,
 };
 
 function fresh(): Data {
   const texts = SAMPLES.map((s) => ({ ...s, builtin: true, pos: 0, best: {}, updated: 0 }));
-  return { version: 1, settings: DEFAULT_SETTINGS, texts, currentId: texts[0].id, words: {}, days: {} };
+  return { version: 1, settings: DEFAULT_SETTINGS, texts, currentId: texts[0].id, words: {}, days: {}, bankCursor: {} };
 }
 
 function load(): Data {
@@ -66,6 +76,7 @@ function load(): Data {
     if (!raw) return fresh();
     const d = JSON.parse(raw) as Data;
     d.settings = { ...DEFAULT_SETTINGS, ...d.settings };
+    d.bankCursor ??= {};
     // New built-in texts shipped in a later version appear without touching the user's own.
     for (const s of SAMPLES)
       if (!d.texts.some((t) => t.id === s.id)) d.texts.push({ ...s, builtin: true, pos: 0, best: {}, updated: 0 });
@@ -103,4 +114,11 @@ export function newId(): string {
 export function gradeValue(g: string | undefined): number {
   if (!g) return -1;
   return Number(g[0]) + (g[1] === "+" ? 0.3 : g[1] === "-" ? -0.3 : 0);
+}
+
+/** The practice sentences of a text. */
+export function sentencesOf(t: PracticeText | undefined, splitLong: boolean): string[] {
+  if (!t) return [];
+  if (t.items) return t.items.map((i) => i.en);
+  return splitSentences(t.body, splitLong ? 14 : 0);
 }

@@ -54,6 +54,7 @@ export default function SettingsScreen({ store }: { store: Store }) {
 
       <section className="group">
         <Toggle label="切换句子时自动朗读" on={s.autoPlay} set={(v) => set("autoPlay", v)} />
+        <Toggle label="显示中文翻译" hint="句库的句子带翻译和关键词" on={s.showZh} set={(v) => set("showZh", v)} />
         <Toggle label="长句拆成短句练" hint="超过 14 个词的句子在逗号处拆开" on={s.splitLong} set={(v) => set("splitLong", v)} />
         <Toggle
           label="优先离线识别"
@@ -95,7 +96,7 @@ export default function SettingsScreen({ store }: { store: Store }) {
         </p>
         <p className="note">
           评分看的是"识别出的词是否和原句一致"，能发现读错、漏读的词，但不能像音素级评分那样细评口音。练习方式参考了开源项目
-          Mimora（MIT 许可）。
+          Mimora（MIT 许可）。句库例句与翻译来自词光 Word Atlas（designfuchen/word-atlas），按 CC BY 4.0 许可使用。
         </p>
         {confirmReset ? (
           <button className="btn danger" onClick={() => (reset(), setConfirmReset(false))}>

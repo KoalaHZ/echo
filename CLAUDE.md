@@ -9,6 +9,7 @@
   - `lib/speech.ts`：朗读（`@capacitor-community/text-to-speech`）+ 识别（自写插件 EchoSpeech）；浏览器里退回 Web Speech 或文字输入
   - `lib/store.ts`：localStorage 数据（设置、文本、每句最佳分、易错词、每日统计）
   - `samples.ts`：内置练习文本（原创）
+  - `lib/bank.ts` + `lib/bankActions.ts`：雅思句库，14,589 句带中文翻译，19 个主题 × A1–C2；每次 10 句，游标存在 `data.bankCursor`，不重复。数据在 `public/bank/`，由 `scripts/build_bank.py <word-atlas 目录>` 从词光数据生成（CC BY 4.0，需保留署名，设置页"关于"里有）
   - `screens/`：跟读 / 文本 / 易错词 / 设置
 - 安卓外壳：Capacitor 9，`capacitor.config.json`（appId `com.hz.echo`），`android/`
   - 自写插件 `android/app/src/main/java/com/hz/echo/EchoSpeechPlugin.java`：Android SpeechRecognizer，`EXTRA_PREFER_OFFLINE`，事件 state / partial / level；在 `MainActivity` 里 registerPlugin

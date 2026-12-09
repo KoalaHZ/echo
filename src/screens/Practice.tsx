@@ -11,8 +11,9 @@ import {
   stopListening,
   stopSpeaking,
 } from "../lib/speech";
-import { gradeValue, today, type useData } from "../lib/store";
-import { splitSentences, words } from "../lib/text";
+import { gradeValue, sentencesOf, today, type useData } from "../lib/store";
+import { words } from "../lib/text";
+import { openBank } from "../lib/bankActions";
 
 type Store = ReturnType<typeof useData>;
 type Phase = "idle" | "listening" | "processing" | "result" | "error";
@@ -21,12 +22,12 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   const { data, update } = store;
   const { settings } = data;
   const text = data.texts.find((t) => t.id === data.currentId) ?? data.texts[0];
-  const sentences = useMemo(
-    () => (text ? splitSentences(text.body, settings.splitLong ? 14 : 0) : []),
-    [text?.body, settings.splitLong],
-  );
+  const sentences = useMemo(() => sentencesOf(text, settings.splitLong), [text?.body, text?.items, settings.splitLong]);
   const pos = Math.min(text?.pos ?? 0, Math.max(0, sentences.length - 1));
   const sentence = sentences[pos] ?? "";
+  const item = text?.items?.[pos];
+  const isLast = pos >= sentences.length - 1;
+  const [loadingBatch, setLoadingBatch] = useState(false);
 
   const [phase, setPhase] = useState<Phase>("idle");
   const [partial, setPartial] = useState("");
@@ -62,6 +63,19 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
     setPlaying(kind);
     await speak(sentence, settings.accent, kind === "slow" ? Math.max(0.5, settings.rate * 0.7) : settings.rate);
     setPlaying(null);
+  }
+
+  async function nextBatch() {
+    if (!text?.bank || loadingBatch) return;
+    setLoadingBatch(true);
+    try {
+      await openBank(data, update, text.bank.topic, text.bank.level, text.title, true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setPhase("error");
+    } finally {
+      setLoadingBatch(false);
+    }
   }
 
   function goTo(i: number) {
@@ -148,7 +162,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         <button className="title-btn" onClick={() => go("texts")}>
           <span className="title">{text.title}</span>
           <span className="sub">
-            第 {pos + 1} / {sentences.length} 句 · 已练 {done} 句
+            {text.bank ? `第 ${text.bank.batch} 组 · ` : ""}第 {pos + 1} / {sentences.length} 句 · 已练 {done} 句
           </span>
         </button>
         <span className="accent-chip">{settings.accent === "en-US" ? "美音" : "英音"}</span>
@@ -178,6 +192,19 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
             </button>
           ))}
         </p>
+        {settings.showZh && item?.zh && (
+          <p className="zh">
+            {item.zh}
+            {item.word && (
+              <button
+                className="kw"
+                onClick={() => speak(item.word!, settings.accent, Math.max(0.5, settings.rate * 0.8))}
+              >
+                {item.word}
+              </button>
+            )}
+          </p>
+        )}
         <div className="listen-row">
           <button className={`btn ghost${playing === "normal" ? " active" : ""}`} onClick={() => play("normal")}>
             <Icon name="play" size={18} /> 听原句
@@ -221,7 +248,8 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
           <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="电脑预览：输入你读出的句子" />
           <button className="btn primary">评分</button>
         </form>
-      ) : (
+      ) : null}
+      {(
         <div className="mic-row">
           <button className="round" onClick={() => goTo(pos - 1)} disabled={pos === 0} aria-label="上一句">
             <Icon name="prev" />
@@ -229,7 +257,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
           <button
             className={`mic ${phase}`}
             onClick={mic}
-            disabled={phase === "processing"}
+            disabled={phase === "processing" || mode === "typed"}
             style={{ ["--lvl" as string]: level.toFixed(2) }}
             aria-label={phase === "listening" ? "说完了" : "开始跟读"}
           >
@@ -237,16 +265,24 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
           </button>
           <button
             className={`round${phase === "result" && score && score.band >= 4 ? " go" : ""}`}
-            onClick={() => goTo(pos + 1)}
-            disabled={pos >= sentences.length - 1}
-            aria-label="下一句"
+            onClick={() => (isLast && text.bank ? nextBatch() : goTo(pos + 1))}
+            disabled={(isLast && !text.bank) || loadingBatch}
+            aria-label={isLast && text.bank ? "下一组" : "下一句"}
           >
             <Icon name="next" />
           </button>
         </div>
       )}
       <p className="mic-caption">
-        {phase === "listening" ? "说完会自动停止，也可以点一下结束" : phase === "result" || phase === "error" ? "再练一次" : mode === "typed" ? "" : "点击跟读"}
+        {phase === "listening"
+          ? "说完会自动停止，也可以点一下结束"
+          : isLast && text.bank && phase === "result"
+            ? "这组练完了，点右边箭头换下一组 10 句"
+            : phase === "result" || phase === "error"
+              ? "再练一次"
+              : mode === "typed"
+                ? ""
+                : "点击跟读"}
       </p>
     </div>
   );
