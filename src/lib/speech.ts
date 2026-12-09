@@ -4,16 +4,42 @@
  * exists, otherwise typed input so the app can still be tried out.
  */
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
-import { TextToSpeech } from "@capacitor-community/text-to-speech";
 
 export type Accent = "en-US" | "en-GB";
 export type ListenMode = "native" | "web" | "typed";
 
+export interface Diagnosis {
+  android?: string;
+  device?: string;
+  googleApp?: boolean;
+  googleTts?: boolean;
+  defaultRecognizer?: string;
+  recognizers?: string[];
+  onDevice?: boolean;
+  dialog?: boolean;
+  remembered?: string;
+  ttsReady?: boolean;
+  ttsEngine?: string;
+  ttsEngines?: string[];
+  ttsUS?: number;
+  ttsUK?: number;
+}
+
 interface EchoSpeechPlugin {
   available(): Promise<{ available: boolean }>;
-  listen(o: { lang: string; preferOffline: boolean }): Promise<{ matches: string[]; confidence: number[] }>;
+  listen(o: { lang: string; preferOffline: boolean }): Promise<{
+    matches: string[];
+    confidence: number[];
+    route: string;
+    lang: string;
+  }>;
   stop(): Promise<void>;
   cancel(): Promise<void>;
+  speak(o: { text: string; lang: string; rate: number }): Promise<{ engine: string; lang: string }>;
+  stopSpeaking(): Promise<void>;
+  openTtsSettings(): Promise<void>;
+  diagnose(): Promise<Diagnosis>;
+  resetRoute(): Promise<void>;
   addListener(event: "partial", fn: (d: { text: string }) => void): Promise<PluginListenerHandle>;
   addListener(event: "state", fn: (d: { state: "ready" | "speaking" | "processing" }) => void): Promise<PluginListenerHandle>;
   addListener(event: "level", fn: (d: { rms: number }) => void): Promise<PluginListenerHandle>;
@@ -70,6 +96,8 @@ export class ListenError extends Error {
 }
 
 let webActive: WebRecognition | null = null;
+/** Which recognition route and accent actually worked last time (for the UI to explain fallbacks). */
+export let lastRoute: { route: string; lang: string } | null = null;
 
 /** Listen once and return the best transcript ("" if nothing was heard). */
 export async function listen(lang: Accent, preferOffline: boolean, h: ListenHandlers = {}): Promise<string> {
@@ -81,6 +109,7 @@ export async function listen(lang: Accent, preferOffline: boolean, h: ListenHand
     ]);
     try {
       const r = await EchoSpeech.listen({ lang, preferOffline });
+      lastRoute = { route: r.route, lang: r.lang };
       return r.matches[0] ?? "";
     } catch (e) {
       const err = e as { message?: string; code?: string };
@@ -132,14 +161,21 @@ export async function cancelListening(): Promise<void> {
   else webActive?.abort();
 }
 
-/** Speak text aloud. Resolves when finished (or stopped). */
-export async function speak(text: string, lang: Accent, rate: number): Promise<void> {
+/**
+ * Speak text aloud. Resolves when finished (or stopped) with the accent actually used,
+ * which can differ when the phone has no voice for the chosen one. Throws with a message
+ * the user can act on when the phone cannot speak English at all.
+ */
+export async function speak(text: string, lang: Accent, rate: number): Promise<string> {
   await stopSpeaking();
   if (isNative) {
-    await TextToSpeech.speak({ text, lang, rate, pitch: 1, volume: 1, category: "playback" }).catch(() => null);
-    return;
+    try {
+      return (await EchoSpeech.speak({ text, lang, rate })).lang;
+    } catch (e) {
+      throw new Error((e as { message?: string }).message || "朗读失败");
+    }
   }
-  if (!("speechSynthesis" in window)) return;
+  if (!("speechSynthesis" in window)) return lang;
   await new Promise<void>((resolve) => {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = lang;
@@ -149,10 +185,11 @@ export async function speak(text: string, lang: Accent, rate: number): Promise<v
     u.onend = u.onerror = () => resolve();
     speechSynthesis.speak(u);
   });
+  return lang;
 }
 
 export async function stopSpeaking(): Promise<void> {
-  if (isNative) await TextToSpeech.stop().catch(() => null);
+  if (isNative) await EchoSpeech.stopSpeaking().catch(() => null);
   else if ("speechSynthesis" in window) speechSynthesis.cancel();
 }
 
@@ -160,9 +197,23 @@ export async function stopSpeaking(): Promise<void> {
 export async function openVoiceInstall(): Promise<boolean> {
   if (!isNative) return false;
   try {
-    await TextToSpeech.openInstall();
+    await EchoSpeech.openTtsSettings();
     return true;
   } catch {
     return false;
   }
+}
+
+export async function diagnose(): Promise<Diagnosis | null> {
+  if (!isNative) return null;
+  try {
+    return await EchoSpeech.diagnose();
+  } catch {
+    return null;
+  }
+}
+
+/** Forget the remembered recognition route, so the next attempt searches again. */
+export async function resetRoute(): Promise<void> {
+  if (isNative) await EchoSpeech.resetRoute().catch(() => null);
 }

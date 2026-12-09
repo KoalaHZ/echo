@@ -210,3 +210,9 @@ details ol { padding-left: 20px; margin: 8px 0 0; color: var(--ink); }
 .group-head svg { transition: transform 0.2s; color: var(--muted); }
 .group-head.open svg { transform: rotate(90deg); }
 .spacer { height: 8px; }
+
+.notice { color: var(--close); background: var(--close-soft); font-size: 13.5px; line-height: 1.5; border-radius: 12px; padding: 8px 12px; margin: 12px 0 0; }
+.diag { width: 100%; font-size: 12.5px; line-height: 1.6; margin: 0; display: grid; grid-template-columns: auto 1fr; column-gap: 10px; }
+.diag dt { color: var(--muted); }
+.diag dd { margin: 0; overflow-wrap: anywhere; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }

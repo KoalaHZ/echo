@@ -1,5 +1,15 @@
 import { useEffect, useState } from "react";
-import { isNative, openVoiceInstall, recogniserAvailable, speak, type Accent } from "../lib/speech";
+import {
+  diagnose,
+  isNative,
+  listen,
+  openVoiceInstall,
+  recogniserAvailable,
+  resetRoute,
+  speak,
+  type Accent,
+  type Diagnosis,
+} from "../lib/speech";
 import type { Settings, useData } from "../lib/store";
 
 type Store = ReturnType<typeof useData>;
@@ -9,10 +19,38 @@ export default function SettingsScreen({ store }: { store: Store }) {
   const s = data.settings;
   const [recOk, setRecOk] = useState<boolean | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [diag, setDiag] = useState<Diagnosis | null>(null);
+  const [test, setTest] = useState("");
 
   useEffect(() => {
     recogniserAvailable().then(setRecOk);
+    diagnose().then(setDiag);
   }, []);
+
+  const yes = (v?: boolean) => (v ? "有" : "没有");
+  const ttsLang = (v?: number) => (v === undefined ? "未知" : v >= 0 ? "可用" : v === -1 ? "缺语音数据" : "不支持");
+
+  async function testSpeak() {
+    setTest("朗读测试中…");
+    try {
+      const used = await speak("Hello! This is a test.", s.accent, s.rate);
+      setTest(`朗读成功（${used}）`);
+    } catch (e) {
+      setTest(`朗读失败：${e instanceof Error ? e.message : e}`);
+    }
+    diagnose().then(setDiag);
+  }
+
+  async function testListen() {
+    setTest("请说：Hello, how are you?");
+    try {
+      const heard = await listen(s.accent, s.preferOffline);
+      setTest(`识别成功：${heard || "（没听到内容）"}`);
+    } catch (e) {
+      setTest(`识别失败：${e instanceof Error ? e.message : e}`);
+    }
+    diagnose().then(setDiag);
+  }
 
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) =>
     update((d) => ({ ...d, settings: { ...d.settings, [k]: v } }));
@@ -47,7 +85,7 @@ export default function SettingsScreen({ store }: { store: Store }) {
           value={s.rate}
           onChange={(e) => set("rate", Number(e.target.value))}
         />
-        <button className="btn ghost" onClick={() => speak("This is how fast I will read each sentence.", s.accent, s.rate)}>
+        <button className="btn ghost" onClick={() => speak("This is how fast I will read each sentence.", s.accent, s.rate).catch(() => null)}>
           试听
         </button>
       </section>
@@ -74,6 +112,60 @@ export default function SettingsScreen({ store }: { store: Store }) {
           <button className="btn ghost" onClick={() => openVoiceInstall()}>
             管理朗读语音（安装英语语音）
           </button>
+        )}
+        {isNative && (
+          <div className="row">
+            <button className="btn ghost" onClick={testSpeak}>
+              测试朗读
+            </button>
+            <button className="btn ghost" onClick={testListen}>
+              测试识别
+            </button>
+            <button
+              className="btn ghost"
+              onClick={async () => {
+                await resetRoute();
+                setTest("已重置，下次跟读会重新寻找可用的识别方式。");
+                diagnose().then(setDiag);
+              }}
+            >
+              重置识别方式
+            </button>
+          </div>
+        )}
+        {test && <p className="notice">{test}</p>}
+        {diag && (
+          <details>
+            <summary>语音诊断（出问题时截图发给我）</summary>
+            <dl className="diag">
+              <dt>手机</dt>
+              <dd>
+                {diag.device} · Android {diag.android}
+              </dd>
+              <dt>Google 应用</dt>
+              <dd>{yes(diag.googleApp)}</dd>
+              <dt>Google 语音服务</dt>
+              <dd>{yes(diag.googleTts)}</dd>
+              <dt>默认识别</dt>
+              <dd>{diag.defaultRecognizer || "未设置"}</dd>
+              <dt>识别服务</dt>
+              <dd>{diag.recognizers?.join(", ") || "无"}</dd>
+              <dt>本机离线识别</dt>
+              <dd>{yes(diag.onDevice)}</dd>
+              <dt>系统语音输入</dt>
+              <dd>{yes(diag.dialog)}</dd>
+              <dt>朗读引擎</dt>
+              <dd>
+                {diag.ttsEngine || "无"}（已装：{diag.ttsEngines?.join(", ") || "无"}）
+              </dd>
+              <dt>美音 / 英音朗读</dt>
+              <dd>
+                {ttsLang(diag.ttsUS)} / {ttsLang(diag.ttsUK)}
+              </dd>
+              <dt>记住的方式</dt>
+              <dd>{diag.remembered || "无"}</dd>
+            </dl>
+          </details>
         )}
         <details>
           <summary>识别不了或必须联网？</summary>

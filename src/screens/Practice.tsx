@@ -4,6 +4,7 @@ import { Icon } from "../Icon";
 import { scoreAttempt, wordKey, type Score } from "../lib/score";
 import {
   cancelListening,
+  lastRoute,
   listen,
   ListenError,
   listenMode,
@@ -36,6 +37,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   const [error, setError] = useState("");
   const [typed, setTyped] = useState("");
   const [playing, setPlaying] = useState<"normal" | "slow" | null>(null);
+  const [notice, setNotice] = useState("");
   const mode = listenMode();
   const first = useRef(true);
 
@@ -46,6 +48,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
     setPartial("");
     setError("");
     setTyped("");
+    setNotice("");
     if (first.current) {
       first.current = false;
       return;
@@ -58,10 +61,22 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sentence, text?.id]);
 
+  /** Speak, and explain on screen when the phone cannot (instead of failing silently). */
+  async function say(text: string, rate: number) {
+    try {
+      const used = await speak(text, settings.accent, rate);
+      if (used && used !== settings.accent && !used.startsWith("en-" + settings.accent.slice(3)))
+        setNotice(`手机没有${settings.accent === "en-GB" ? "英音" : "美音"}朗读语音，已改用 ${used}。`);
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : String(e));
+    }
+  }
+
   async function play(kind: "normal" | "slow") {
     if (phase === "listening") return;
+    setNotice("");
     setPlaying(kind);
-    await speak(sentence, settings.accent, kind === "slow" ? Math.max(0.5, settings.rate * 0.7) : settings.rate);
+    await say(sentence, kind === "slow" ? Math.max(0.5, settings.rate * 0.7) : settings.rate);
     setPlaying(null);
   }
 
@@ -135,8 +150,13 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         onState: (s) => s === "processing" && setPhase("processing"),
       });
       finish(heard);
+      if (lastRoute && lastRoute.lang !== settings.accent)
+        setNotice(`这台手机不能用${settings.accent === "en-GB" ? "英音" : "美音"}识别，已自动改用美音识别。`);
     } catch (e) {
-      if (e instanceof ListenError && e.code === "CANCELLED") return;
+      if (e instanceof ListenError && e.code === "CANCELLED") {
+        setPhase("idle");
+        return;
+      }
       setError(e instanceof Error ? e.message : String(e));
       setPhase("error");
     }
@@ -184,7 +204,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
             <button
               key={i}
               className={`w ${w.status}`}
-              onClick={() => speak(w.text.replace(/^[^\w']+|[^\w']+$/g, ""), settings.accent, Math.max(0.5, settings.rate * 0.8))}
+              onClick={() => say(w.text.replace(/^[^\w']+|[^\w']+$/g, ""), Math.max(0.5, settings.rate * 0.8))}
               title={w.heard ? `听成了：${w.heard}` : undefined}
             >
               {w.text}
@@ -198,7 +218,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
             {item.word && (
               <button
                 className="kw"
-                onClick={() => speak(item.word!, settings.accent, Math.max(0.5, settings.rate * 0.8))}
+                onClick={() => say(item.word!, Math.max(0.5, settings.rate * 0.8))}
               >
                 {item.word}
               </button>
@@ -234,6 +254,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
           <p className="partial">{partial || (phase === "processing" ? "正在识别…" : "请开始说…")}</p>
         )}
         {phase === "error" && <p className="error">{error}</p>}
+        {notice && <p className="notice">{notice}</p>}
         {phase === "idle" && mode !== "typed" && <p className="hint">先听一遍，再点麦克风跟读。点任意单词可单独听。</p>}
       </section>
 

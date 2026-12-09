@@ -70,7 +70,7 @@ export default function Words({ store, go }: { store: Store; go: (t: Tab) => voi
               <li key={key}>
                 <button
                   className="icon-btn"
-                  onClick={() => speak(w.word, data.settings.accent, Math.max(0.5, data.settings.rate * 0.8))}
+                  onClick={() => speak(w.word, data.settings.accent, Math.max(0.5, data.settings.rate * 0.8)).catch(() => null)}
                   aria-label={`听 ${w.word}`}
                 >
                   <Icon name="speaker" size={18} />
