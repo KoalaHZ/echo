@@ -216,3 +216,11 @@ details ol { padding-left: 20px; margin: 8px 0 0; color: var(--ink); }
 .diag dt { color: var(--muted); }
 .diag dd { margin: 0; overflow-wrap: anywhere; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* While listening, pull the sentence to the very top so a system voice dialog cannot cover it. */
+.practice.listening .ph,
+.practice.listening .progress,
+.practice.listening .zh,
+.practice.listening .listen-row { display: none; }
+.practice.listening .sentence-card { padding: 12px 14px; margin-top: -4px; }
+.practice.listening .sentence { font-size: 19px; line-height: 1.45; margin: 0; }

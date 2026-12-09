@@ -63,6 +63,9 @@ public class EchoSpeechPlugin extends Plugin {
     private int attemptIndex;
     private boolean preferOffline;
     private String requestedLang = "en-US";
+    private String prompt;
+    /** Once per app run, look for an in-app route again even if the dialog was remembered. */
+    private static boolean retriedInline;
     private final List<String> attemptLog = new ArrayList<>();
 
     // ---------- text-to-speech state ----------
@@ -292,6 +295,7 @@ public class EchoSpeechPlugin extends Plugin {
     private void begin(PluginCall call) {
         requestedLang = call.getString("lang", "en-US");
         preferOffline = Boolean.TRUE.equals(call.getBoolean("preferOffline", true));
+        prompt = call.getString("prompt", null);
         List<String> routes = new ArrayList<>();
         routes.add("default");
         ComponentName def = defaultService();
@@ -302,7 +306,9 @@ public class EchoSpeechPlugin extends Plugin {
         attempts.clear();
         String remembered = prefs().getString("route:" + requestedLang, null);
         String rememberedLang = prefs().getString("lang:" + requestedLang, requestedLang);
-        if (remembered != null && (routes.contains(remembered) || "dialog".equals(remembered))) {
+        boolean skipRemembered = "dialog".equals(remembered) && !retriedInline;
+        retriedInline = true;
+        if (remembered != null && !skipRemembered && (routes.contains(remembered) || "dialog".equals(remembered))) {
             attempts.add(new String[] { remembered, rememberedLang });
         }
         for (String r : routes) for (String l : langs) attempts.add(new String[] { r, l });
@@ -345,7 +351,7 @@ public class EchoSpeechPlugin extends Plugin {
             PluginCall c = pending;
             pending = null;
             Intent intent = recognizerIntent(lang);
-            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "请跟读这句英文");
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, prompt != null && !prompt.isEmpty() ? prompt : "请跟读这句英文");
             c.getData().put("_lang", lang);
             emitState("ready");
             try {
@@ -388,7 +394,12 @@ public class EchoSpeechPlugin extends Plugin {
     }
 
     private void remember(String route, String lang) {
-        prefs().edit().putString("route:" + requestedLang, route).putString("lang:" + requestedLang, lang).apply();
+        prefs()
+            .edit()
+            .putString("route:" + requestedLang, route)
+            .putString("lang:" + requestedLang, lang)
+            .putString("lastTried", String.join("; ", attemptLog))
+            .apply();
     }
 
     @ActivityCallback

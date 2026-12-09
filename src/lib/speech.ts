@@ -27,7 +27,7 @@ export interface Diagnosis {
 
 interface EchoSpeechPlugin {
   available(): Promise<{ available: boolean }>;
-  listen(o: { lang: string; preferOffline: boolean }): Promise<{
+  listen(o: { lang: string; preferOffline: boolean; prompt?: string }): Promise<{
     matches: string[];
     confidence: number[];
     route: string;
@@ -100,7 +100,12 @@ let webActive: WebRecognition | null = null;
 export let lastRoute: { route: string; lang: string } | null = null;
 
 /** Listen once and return the best transcript ("" if nothing was heard). */
-export async function listen(lang: Accent, preferOffline: boolean, h: ListenHandlers = {}): Promise<string> {
+export async function listen(
+  lang: Accent,
+  preferOffline: boolean,
+  h: ListenHandlers = {},
+  prompt?: string,
+): Promise<string> {
   if (isNative) {
     const subs = await Promise.all([
       EchoSpeech.addListener("partial", (d) => h.onPartial?.(d.text)),
@@ -108,7 +113,7 @@ export async function listen(lang: Accent, preferOffline: boolean, h: ListenHand
       EchoSpeech.addListener("state", (d) => h.onState?.(d.state)),
     ]);
     try {
-      const r = await EchoSpeech.listen({ lang, preferOffline });
+      const r = await EchoSpeech.listen({ lang, preferOffline, prompt });
       lastRoute = { route: r.route, lang: r.lang };
       return r.matches[0] ?? "";
     } catch (e) {

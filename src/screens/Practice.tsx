@@ -144,11 +144,16 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
     setLevel(0);
     setPhase("listening");
     try {
-      const heard = await listen(settings.accent, settings.preferOffline, {
-        onPartial: setPartial,
-        onLevel: setLevel,
-        onState: (s) => s === "processing" && setPhase("processing"),
-      });
+      const heard = await listen(
+        settings.accent,
+        settings.preferOffline,
+        {
+          onPartial: setPartial,
+          onLevel: setLevel,
+          onState: (s) => s === "processing" && setPhase("processing"),
+        },
+        sentence,
+      );
       finish(heard);
       if (lastRoute && lastRoute.lang !== settings.accent)
         setNotice(`这台手机不能用${settings.accent === "en-GB" ? "英音" : "美音"}识别，已自动改用美音识别。`);
@@ -177,7 +182,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   const done = Object.keys(text.best).filter((k) => Number(k) < sentences.length).length;
 
   return (
-    <div className="practice">
+    <div className={`practice${phase === "listening" ? " listening" : ""}`}>
       <header className="ph">
         <button className="title-btn" onClick={() => go("texts")}>
           <span className="title">{text.title}</span>
