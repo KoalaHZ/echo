@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { gradeFor, scoreAttempt } from "./score";
-import { splitSentences, tokens } from "./text";
+import { speakable, splitSentences, tokens } from "./text";
 
 test("perfect repeat gets a 5", () => {
   const s = scoreAttempt("I usually take the bus to work.", "i usually take the bus to work");
@@ -61,4 +61,11 @@ test("sentence split keeps abbreviations and cuts long sentences", () => {
   assert.ok(parts.length >= 2);
   assert.ok(parts.every((p) => p.split(" ").length <= 14), parts.join(" | "));
   assert.equal(parts.join(" "), long);
+});
+
+test("money is read in spoken order", () => {
+  assert.equal(speakable("Revenue was $12.4 million, up 6%."), "Revenue was 12.4 million dollars, up 6%.");
+  assert.equal(speakable("It costs $15."), "It costs 15 dollars.");
+  assert.equal(speakable("about $300,000 a year"), "about 300,000 dollars a year");
+  assert.equal(speakable("S$2m budget"), "2 million dollars budget");
 });

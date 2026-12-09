@@ -1,0 +1,405 @@
+package com.hz.echo;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.content.res.AssetManager;
+import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioRecord;
+import android.media.AudioTrack;
+import android.media.MediaRecorder;
+import com.k2fsa.sherpa.onnx.FeatureConfig;
+import com.k2fsa.sherpa.onnx.GeneratedAudio;
+import com.k2fsa.sherpa.onnx.OfflineModelConfig;
+import com.k2fsa.sherpa.onnx.OfflineMoonshineModelConfig;
+import com.k2fsa.sherpa.onnx.OfflineRecognizer;
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig;
+import com.k2fsa.sherpa.onnx.OfflineStream;
+import com.k2fsa.sherpa.onnx.OfflineTts;
+import com.k2fsa.sherpa.onnx.OfflineTtsConfig;
+import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig;
+import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Speech engines bundled inside the APK (sherpa-onnx), so practice works on any phone,
+ * fully offline: Moonshine for recognition, Piper voices (US and UK) for read-aloud.
+ *
+ * Models live in assets/models (fetched at build time by scripts/fetch_models.sh).
+ * espeak-ng-data is copied to app storage on first use because espeak needs real files.
+ */
+public class OfflineSpeech {
+
+    public interface Listener {
+        void onState(String state);
+
+        void onLevel(double level01);
+    }
+
+    public interface Result<T> {
+        void ok(T value);
+
+        void fail(String message);
+    }
+
+    private static final int MIC_RATE = 16000;
+    private static final String MODELS = "models";
+    private static final String ESPEAK_VERSION = "espeak-1";
+
+    private final Context ctx;
+    private final AssetManager assets;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService player = Executors.newSingleThreadExecutor();
+
+    private OfflineRecognizer recognizer;
+    private final Map<String, OfflineTts> voices = new LinkedHashMap<>();
+    private final Map<String, GeneratedAudio> cache = new LinkedHashMap<String, GeneratedAudio>(64, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, GeneratedAudio> e) {
+            return size() > 40;
+        }
+    };
+
+    private volatile AudioTrack track;
+    private volatile boolean recording;
+    private volatile boolean stopRequested;
+    private volatile boolean cancelRequested;
+    private float[] lastRecording;
+
+    public OfflineSpeech(Context ctx) {
+        this.ctx = ctx.getApplicationContext();
+        this.assets = this.ctx.getAssets();
+    }
+
+    /** True when the models were bundled into this APK. */
+    public boolean available() {
+        try {
+            String[] asr = assets.list(MODELS + "/asr");
+            String[] us = assets.list(MODELS + "/tts-us");
+            return asr != null && asr.length > 0 && us != null && us.length > 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Load the recogniser and the voice in the background so the first use is quick. */
+    public void warmUp(String lang) {
+        worker.execute(() -> {
+            try {
+                ensureRecognizer();
+                ensureVoice(lang);
+            } catch (Throwable ignored) {}
+        });
+    }
+
+    // ------------------------------------------------------------------ setup
+
+    private String espeakDir() throws Exception {
+        File dir = new File(ctx.getFilesDir(), "espeak-ng-data");
+        File marker = new File(ctx.getFilesDir(), ESPEAK_VERSION);
+        if (!marker.exists()) {
+            copyAssetDir(MODELS + "/espeak-ng-data", dir);
+            if (!marker.createNewFile() && !marker.exists()) throw new IllegalStateException("cannot write marker");
+        }
+        return dir.getAbsolutePath();
+    }
+
+    private void copyAssetDir(String from, File to) throws Exception {
+        String[] children = assets.list(from);
+        if (children == null || children.length == 0) {
+            File parent = to.getParentFile();
+            if (parent != null && !parent.exists() && !parent.mkdirs()) throw new IllegalStateException("mkdir " + parent);
+            try (InputStream in = assets.open(from); OutputStream out = new FileOutputStream(to)) {
+                byte[] buf = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+            return;
+        }
+        if (!to.exists() && !to.mkdirs()) throw new IllegalStateException("mkdir " + to);
+        for (String c : children) copyAssetDir(from + "/" + c, new File(to, c));
+    }
+
+    private synchronized void ensureRecognizer() {
+        if (recognizer != null) return;
+        OfflineMoonshineModelConfig m = new OfflineMoonshineModelConfig();
+        m.setPreprocessor(MODELS + "/asr/preprocess.onnx");
+        m.setEncoder(MODELS + "/asr/encode.int8.onnx");
+        m.setUncachedDecoder(MODELS + "/asr/uncached_decode.int8.onnx");
+        m.setCachedDecoder(MODELS + "/asr/cached_decode.int8.onnx");
+        OfflineModelConfig model = new OfflineModelConfig();
+        model.setMoonshine(m);
+        model.setTokens(MODELS + "/asr/tokens.txt");
+        model.setNumThreads(4);
+        model.setDebug(false);
+        OfflineRecognizerConfig config = new OfflineRecognizerConfig();
+        FeatureConfig feat = new FeatureConfig();
+        feat.setSampleRate(MIC_RATE);
+        feat.setFeatureDim(80);
+        config.setFeatConfig(feat);
+        config.setModelConfig(model);
+        recognizer = new OfflineRecognizer(assets, config);
+    }
+
+    private synchronized OfflineTts ensureVoice(String lang) throws Exception {
+        String key = "en-GB".equals(lang) ? "tts-gb" : "tts-us";
+        OfflineTts tts = voices.get(key);
+        if (tts != null) return tts;
+        String dir = MODELS + "/" + key;
+        String onnx = null;
+        String[] files = assets.list(dir);
+        if (files != null) for (String f : files) if (f.endsWith(".onnx")) onnx = dir + "/" + f;
+        if (onnx == null) throw new IllegalStateException("没有找到内置朗读模型 " + key);
+        OfflineTtsVitsModelConfig vits = new OfflineTtsVitsModelConfig();
+        vits.setModel(onnx);
+        vits.setTokens(dir + "/tokens.txt");
+        vits.setDataDir(espeakDir());
+        OfflineTtsModelConfig model = new OfflineTtsModelConfig();
+        model.setVits(vits);
+        model.setNumThreads(4);
+        model.setDebug(false);
+        OfflineTtsConfig config = new OfflineTtsConfig();
+        config.setModel(model);
+        config.setMaxNumSentences(2);
+        tts = new OfflineTts(assets, config);
+        voices.put(key, tts);
+        return tts;
+    }
+
+    // ------------------------------------------------------------------ text to speech
+
+    private GeneratedAudio synth(String text, String lang, float rate) throws Exception {
+        String key = lang + "|" + rate + "|" + text;
+        synchronized (cache) {
+            GeneratedAudio hit = cache.get(key);
+            if (hit != null) return hit;
+        }
+        OfflineTts tts = ensureVoice(lang);
+        GeneratedAudio audio = tts.generate(text, 0, Math.max(0.5f, Math.min(1.6f, rate)));
+        synchronized (cache) {
+            cache.put(key, audio);
+        }
+        return audio;
+    }
+
+    /** Generate ahead of time (e.g. the next sentence) so playback starts instantly. */
+    public void prefetch(String text, String lang, float rate) {
+        worker.execute(() -> {
+            try {
+                synth(text, lang, rate);
+            } catch (Throwable ignored) {}
+        });
+    }
+
+    public void speak(String text, String lang, float rate, Result<Void> done) {
+        stopPlayback();
+        worker.execute(() -> {
+            try {
+                GeneratedAudio a = synth(text, lang, rate);
+                play(a.getSamples(), a.getSampleRate(), done);
+            } catch (Throwable t) {
+                done.fail("内置朗读出错：" + t.getMessage());
+            }
+        });
+    }
+
+    /** Play back what the user said last time. */
+    public void playRecording(Result<Void> done) {
+        float[] rec = lastRecording;
+        if (rec == null || rec.length == 0) {
+            done.fail("还没有录音");
+            return;
+        }
+        stopPlayback();
+        play(rec, MIC_RATE, done);
+    }
+
+    public boolean hasRecording() {
+        return lastRecording != null && lastRecording.length > 0;
+    }
+
+    private void play(float[] samples, int rate, Result<Void> done) {
+        player.execute(() -> {
+            AudioTrack t = null;
+            try {
+                t = new AudioTrack.Builder()
+                    .setAudioAttributes(
+                        new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        new AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                            .setSampleRate(rate)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .setBufferSizeInBytes(Math.max(4, samples.length * 4))
+                    .build();
+                t.write(samples, 0, samples.length, AudioTrack.WRITE_BLOCKING);
+                track = t;
+                t.play();
+                long deadline = System.currentTimeMillis() + (long) (samples.length * 1000.0 / rate) + 1500;
+                while (track == t && t.getPlaybackHeadPosition() < samples.length && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(30);
+                }
+                done.ok(null);
+            } catch (Throwable e) {
+                done.fail("播放出错：" + e.getMessage());
+            } finally {
+                if (t != null) {
+                    try {
+                        t.stop();
+                    } catch (Throwable ignored) {}
+                    t.release();
+                }
+                if (track == t) track = null;
+            }
+        });
+    }
+
+    public void stopPlayback() {
+        AudioTrack t = track;
+        track = null;
+        if (t != null) {
+            try {
+                t.pause();
+                t.flush();
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    // ------------------------------------------------------------------ recognition
+
+    /**
+     * Record until the speaker stops (about 1.2 s of silence after speech), the user taps
+     * stop, or 20 s pass; then recognise. Resolves with "" when no speech was heard.
+     */
+    @SuppressLint("MissingPermission")
+    public void listen(Listener events, Result<String> done) {
+        if (recording) {
+            done.fail("正在录音");
+            return;
+        }
+        stopPlayback();
+        stopRequested = false;
+        cancelRequested = false;
+        recording = true;
+        new Thread(() -> {
+            AudioRecord rec = null;
+            try {
+                int frame = MIC_RATE * 30 / 1000; // 30 ms
+                int minBuf = AudioRecord.getMinBufferSize(MIC_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT);
+                rec = new AudioRecord(
+                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                    MIC_RATE,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_FLOAT,
+                    Math.max(minBuf, frame * 4 * 8)
+                );
+                if (rec.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("麦克风无法打开，请检查是否被其他应用占用。");
+                worker.execute(() -> {
+                    try {
+                        ensureRecognizer();
+                    } catch (Throwable ignored) {}
+                });
+                rec.startRecording();
+                events.onState("ready");
+
+                float[] all = new float[MIC_RATE * 22];
+                int n = 0;
+                float[] buf = new float[frame];
+                double floor = 0;
+                int calib = 0;
+                int loud = 0;
+                int quiet = 0;
+                int speechStart = -1;
+                int frames = 0;
+                while (!stopRequested && !cancelRequested && n + frame < all.length) {
+                    int got = rec.read(buf, 0, frame, AudioRecord.READ_BLOCKING);
+                    if (got <= 0) break;
+                    System.arraycopy(buf, 0, all, n, got);
+                    n += got;
+                    frames++;
+                    double sum = 0;
+                    for (int i = 0; i < got; i++) sum += buf[i] * buf[i];
+                    double rms = Math.sqrt(sum / got);
+                    if (calib < 8) {
+                        floor = (floor * calib + rms) / (calib + 1);
+                        calib++;
+                    }
+                    double start = Math.max(floor * 3, 0.012);
+                    double keep = Math.max(floor * 2, 0.007);
+                    if (frames % 2 == 0) events.onLevel(Math.min(1, rms * 12));
+                    if (speechStart < 0) {
+                        loud = rms > start ? loud + 1 : 0;
+                        if (loud >= 3) {
+                            speechStart = Math.max(0, n - got * 6);
+                            events.onState("speaking");
+                        } else if (frames > 7000 / 30) break; // nothing said in 7 s
+                    } else {
+                        quiet = rms < keep ? quiet + 1 : 0;
+                        if (quiet >= 1200 / 30) break; // 1.2 s of silence
+                    }
+                }
+                rec.stop();
+                recording = false;
+                if (cancelRequested) {
+                    done.fail("cancelled");
+                    return;
+                }
+                events.onState("processing");
+                if (speechStart < 0) {
+                    lastRecording = Arrays.copyOf(all, n);
+                    done.ok("");
+                    return;
+                }
+                float[] speech = Arrays.copyOfRange(all, speechStart, n);
+                lastRecording = speech;
+                final float[] padded = new float[speech.length + MIC_RATE * 6 / 10];
+                System.arraycopy(speech, 0, padded, MIC_RATE / 10, speech.length);
+                worker.execute(() -> {
+                    OfflineStream s = null;
+                    try {
+                        ensureRecognizer();
+                        s = recognizer.createStream();
+                        s.acceptWaveform(padded, MIC_RATE);
+                        recognizer.decode(s);
+                        done.ok(recognizer.getResult(s).getText().trim());
+                    } catch (Throwable t) {
+                        done.fail("内置识别出错：" + t.getMessage());
+                    } finally {
+                        if (s != null) s.release();
+                    }
+                });
+            } catch (Throwable t) {
+                recording = false;
+                done.fail(t.getMessage() != null ? t.getMessage() : "录音出错");
+            } finally {
+                if (rec != null) rec.release();
+                recording = false;
+            }
+        }, "echo-mic").start();
+    }
+
+    /** Finish recording now and recognise what was said so far. */
+    public void stop() {
+        stopRequested = true;
+    }
+
+    public void cancel() {
+        cancelRequested = true;
+        stopPlayback();
+    }
+}

@@ -78,9 +78,18 @@ public class EchoSpeechPlugin extends Plugin {
     private final Map<String, String> speakingLang = new HashMap<>();
     private int utterance;
 
+    // ---------- built-in (bundled) engines ----------
+    private OfflineSpeech offline;
+
     @Override
     public void load() {
         initTts(null);
+        offline = new OfflineSpeech(getContext());
+        if (offline.available()) offline.warmUp("en-US");
+    }
+
+    private boolean builtin(PluginCall call) {
+        return "builtin".equals(call.getString("engine", "system")) && offline != null && offline.available();
     }
 
     private SharedPreferences prefs() {
@@ -128,6 +137,30 @@ public class EchoSpeechPlugin extends Plugin {
 
     @PluginMethod
     public void speak(PluginCall call) {
+        if (builtin(call)) {
+            String lang = call.getString("lang", "en-US");
+            Double rate = call.getDouble("rate", 1.0);
+            offline.speak(
+                call.getString("text", ""),
+                lang,
+                rate == null ? 1f : rate.floatValue(),
+                new OfflineSpeech.Result<Void>() {
+                    @Override
+                    public void ok(Void v) {
+                        JSObject r = new JSObject();
+                        r.put("engine", "builtin");
+                        r.put("lang", lang);
+                        call.resolve(r);
+                    }
+
+                    @Override
+                    public void fail(String message) {
+                        call.reject(message, "BUILTIN_TTS");
+                    }
+                }
+            );
+            return;
+        }
         if (!ttsReady) {
             speakQueue.add(call);
             return;
@@ -209,7 +242,38 @@ public class EchoSpeechPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void prefetch(PluginCall call) {
+        if (builtin(call)) {
+            Double rate = call.getDouble("rate", 1.0);
+            offline.prefetch(call.getString("text", ""), call.getString("lang", "en-US"), rate == null ? 1f : rate.floatValue());
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void playRecording(PluginCall call) {
+        if (offline == null) {
+            call.reject("没有录音", "NO_RECORDING");
+            return;
+        }
+        offline.playRecording(
+            new OfflineSpeech.Result<Void>() {
+                @Override
+                public void ok(Void v) {
+                    call.resolve();
+                }
+
+                @Override
+                public void fail(String message) {
+                    call.reject(message, "NO_RECORDING");
+                }
+            }
+        );
+    }
+
+    @PluginMethod
     public void stopSpeaking(PluginCall call) {
+        if (offline != null) offline.stopPlayback();
         if (tts != null) tts.stop();
         for (PluginCall c : new ArrayList<>(speaking.values())) c.resolve();
         speaking.clear();
@@ -282,12 +346,55 @@ public class EchoSpeechPlugin extends Plugin {
             requestPermissionForAlias("microphone", call, "microphonePermission");
             return;
         }
-        begin(call);
+        if (builtin(call)) listenBuiltin(call);
+        else begin(call);
+    }
+
+    private void listenBuiltin(PluginCall call) {
+        String lang = call.getString("lang", "en-US");
+        offline.listen(
+            new OfflineSpeech.Listener() {
+                @Override
+                public void onState(String state) {
+                    emitState(state);
+                }
+
+                @Override
+                public void onLevel(double level01) {
+                    JSObject o = new JSObject();
+                    o.put("rms", level01 * 12 - 2); // the JS side maps rms (dB-like) back to 0..1
+                    notifyListeners("level", o);
+                }
+            },
+            new OfflineSpeech.Result<String>() {
+                @Override
+                public void ok(String text) {
+                    JSArray m = new JSArray();
+                    if (!text.isEmpty()) m.put(text);
+                    JSObject r = new JSObject();
+                    r.put("matches", m);
+                    r.put("confidence", new JSArray());
+                    r.put("route", "builtin");
+                    r.put("lang", lang);
+                    r.put("recording", true);
+                    call.resolve(r);
+                }
+
+                @Override
+                public void fail(String message) {
+                    if ("cancelled".equals(message)) call.reject("cancelled", "CANCELLED");
+                    else call.reject(message, "BUILTIN_ASR");
+                }
+            }
+        );
     }
 
     @PermissionCallback
     private void microphonePermission(PluginCall call) {
-        if (getPermissionState("microphone") == PermissionState.GRANTED) begin(call);
+        if (getPermissionState("microphone") == PermissionState.GRANTED) {
+            if (builtin(call)) listenBuiltin(call);
+            else begin(call);
+        }
         else call.reject("需要麦克风权限才能跟读。请在手机设置里允许 Echo 使用麦克风。", "PERMISSION");
     }
 
@@ -450,6 +557,7 @@ public class EchoSpeechPlugin extends Plugin {
 
     @PluginMethod
     public void stop(PluginCall call) {
+        if (offline != null) offline.stop();
         getActivity()
             .runOnUiThread(() -> {
                 if (recognizer != null) recognizer.stopListening();
@@ -459,6 +567,7 @@ public class EchoSpeechPlugin extends Plugin {
 
     @PluginMethod
     public void cancel(PluginCall call) {
+        if (offline != null) offline.cancel();
         getActivity()
             .runOnUiThread(() -> {
                 abortPending();
@@ -599,6 +708,7 @@ public class EchoSpeechPlugin extends Plugin {
     public void diagnose(PluginCall call) {
         JSObject r = new JSObject();
         r.put("android", Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
+        r.put("builtin", offline != null && offline.available());
         r.put("device", Build.MANUFACTURER + " " + Build.MODEL);
         r.put("googleApp", installed(GOOGLE_APP));
         r.put("googleTts", installed(GOOGLE_TTS));

@@ -1,6 +1,6 @@
 /** Everything the app remembers, kept in localStorage on the phone. */
 import { useCallback, useEffect, useState } from "react";
-import type { Accent } from "./speech";
+import type { Accent, Engine } from "./speech";
 import type { SentenceItem } from "./bank";
 import { splitSentences } from "./text";
 import { SAMPLES } from "../samples";
@@ -13,6 +13,7 @@ export interface Settings {
   splitLong: boolean;
   preferOffline: boolean;
   showZh: boolean;
+  engine: Engine;
 }
 
 export interface PracticeText {
@@ -64,6 +65,7 @@ export const DEFAULT_SETTINGS: Settings = {
   splitLong: true,
   preferOffline: true,
   showZh: true,
+  engine: "builtin",
 };
 
 /** Every built-in text: scenario packs first, then the original small samples. */

@@ -135,3 +135,12 @@ export function fixMoneyOrder(t: string[]): string[] {
 export function tokens(s: string): string[] {
   return fixMoneyOrder(words(s).flatMap(tokenize));
 }
+
+/** Text as it should be read aloud: "$1.2 million" is said "1.2 million dollars". */
+export function speakable(text: string): string {
+  return text.replace(/(?:S|US)?\$(\d[\d,]*(?:\.\d+)?)(\s*(?:k|m|bn|thousand|million|billion)\b)?/gi, (_, n: string, scale = "") => {
+    const s = scale.trim().toLowerCase();
+    const word = s === "k" ? "thousand" : s === "m" ? "million" : s === "bn" ? "billion" : s;
+    return `${n}${word ? " " + word : ""} dollars`;
+  });
+}

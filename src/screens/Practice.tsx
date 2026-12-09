@@ -8,6 +8,8 @@ import {
   listen,
   ListenError,
   listenMode,
+  playMyRecording,
+  prefetch,
   speak,
   stopListening,
   stopSpeaking,
@@ -38,11 +40,23 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   const [typed, setTyped] = useState("");
   const [playing, setPlaying] = useState<"normal" | "slow" | null>(null);
   const [notice, setNotice] = useState("");
+  const [hasRecording, setHasRecording] = useState(false);
+  const [replaying, setReplaying] = useState<"me" | null>(null);
   const mode = listenMode();
   const first = useRef(true);
 
+  // Prepare this sentence and the next one with the built-in voice, so playback starts at once.
+  useEffect(() => {
+    if (!sentence) return;
+    prefetch(sentence, settings.accent, settings.rate);
+    const next = sentences[pos + 1];
+    if (next) prefetch(next, settings.accent, settings.rate);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sentence, settings.accent, settings.rate, settings.engine]);
+
   // New sentence: clear the last result and, if enabled, read it aloud.
   useEffect(() => {
+    setHasRecording(false);
     setPhase("idle");
     setScore(null);
     setPartial("");
@@ -155,6 +169,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         sentence,
       );
       finish(heard);
+      setHasRecording(lastRoute?.route === "builtin");
       if (lastRoute && lastRoute.lang !== settings.accent)
         setNotice(`这台手机不能用${settings.accent === "en-GB" ? "英音" : "美音"}识别，已自动改用美音识别。`);
     } catch (e) {
@@ -249,6 +264,30 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
               <span>{score.verdict}</span>
             </div>
             <div className="heard">
+              {hasRecording && (
+                <div className="compare">
+                  <button
+                    className={`btn ghost${playing === "normal" ? " active" : ""}`}
+                    onClick={() => play("normal")}
+                  >
+                    <Icon name="play" size={16} /> 原句
+                  </button>
+                  <button
+                    className={`btn ghost${replaying ? " active" : ""}`}
+                    onClick={async () => {
+                      setReplaying("me");
+                      try {
+                        await playMyRecording();
+                      } catch (e) {
+                        setNotice(e instanceof Error ? e.message : String(e));
+                      }
+                      setReplaying(null);
+                    }}
+                  >
+                    <Icon name="speaker" size={16} /> 我的录音
+                  </button>
+                </div>
+              )}
               <span className="label">识别到</span>
               <p>{score.heard || "（没有听到内容）"}</p>
               {score.extra.length > 0 && <p className="extra">多说了：{score.extra.join(", ")}</p>}

@@ -52,6 +52,9 @@ jobs:
       - name: Copy web app into Android project
         run: npx cap sync android
 
+      - name: Download bundled speech engine and models
+        run: bash scripts/fetch_models.sh
+
       - name: Build signed APK
         working-directory: android
         run: |

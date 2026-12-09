@@ -4,8 +4,15 @@
  * exists, otherwise typed input so the app can still be tried out.
  */
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
+import { speakable } from "./text";
 
 export type Accent = "en-US" | "en-GB";
+/** "builtin" = engines bundled in the APK (offline, any phone); "system" = the phone's own. */
+export type Engine = "builtin" | "system";
+let engine: Engine = "builtin";
+export function setEngine(e: Engine) {
+  engine = e;
+}
 export type ListenMode = "native" | "web" | "typed";
 
 export interface Diagnosis {
@@ -17,6 +24,7 @@ export interface Diagnosis {
   recognizers?: string[];
   onDevice?: boolean;
   dialog?: boolean;
+  builtin?: boolean;
   remembered?: string;
   ttsReady?: boolean;
   ttsEngine?: string;
@@ -27,7 +35,7 @@ export interface Diagnosis {
 
 interface EchoSpeechPlugin {
   available(): Promise<{ available: boolean }>;
-  listen(o: { lang: string; preferOffline: boolean; prompt?: string }): Promise<{
+  listen(o: { lang: string; preferOffline: boolean; prompt?: string; engine?: Engine }): Promise<{
     matches: string[];
     confidence: number[];
     route: string;
@@ -35,7 +43,9 @@ interface EchoSpeechPlugin {
   }>;
   stop(): Promise<void>;
   cancel(): Promise<void>;
-  speak(o: { text: string; lang: string; rate: number }): Promise<{ engine: string; lang: string }>;
+  speak(o: { text: string; lang: string; rate: number; engine?: Engine }): Promise<{ engine: string; lang: string }>;
+  prefetch(o: { text: string; lang: string; rate: number; engine?: Engine }): Promise<void>;
+  playRecording(): Promise<void>;
   stopSpeaking(): Promise<void>;
   openTtsSettings(): Promise<void>;
   diagnose(): Promise<Diagnosis>;
@@ -113,7 +123,7 @@ export async function listen(
       EchoSpeech.addListener("state", (d) => h.onState?.(d.state)),
     ]);
     try {
-      const r = await EchoSpeech.listen({ lang, preferOffline, prompt });
+      const r = await EchoSpeech.listen({ lang, preferOffline, prompt, engine });
       lastRoute = { route: r.route, lang: r.lang };
       return r.matches[0] ?? "";
     } catch (e) {
@@ -175,7 +185,7 @@ export async function speak(text: string, lang: Accent, rate: number): Promise<s
   await stopSpeaking();
   if (isNative) {
     try {
-      return (await EchoSpeech.speak({ text, lang, rate })).lang;
+      return (await EchoSpeech.speak({ text: speakable(text), lang, rate, engine })).lang;
     } catch (e) {
       throw new Error((e as { message?: string }).message || "朗读失败");
     }
@@ -191,6 +201,21 @@ export async function speak(text: string, lang: Accent, rate: number): Promise<s
     speechSynthesis.speak(u);
   });
   return lang;
+}
+
+/** Prepare a sentence's audio in the background (built-in engine), so it plays instantly later. */
+export function prefetch(text: string, lang: Accent, rate: number): void {
+  if (isNative && engine === "builtin") EchoSpeech.prefetch({ text: speakable(text), lang, rate, engine }).catch(() => null);
+}
+
+/** Play back the user's last attempt (built-in engine only). */
+export async function playMyRecording(): Promise<void> {
+  if (!isNative) return;
+  try {
+    await EchoSpeech.playRecording();
+  } catch (e) {
+    throw new Error((e as { message?: string }).message || "没有录音");
+  }
 }
 
 export async function stopSpeaking(): Promise<void> {

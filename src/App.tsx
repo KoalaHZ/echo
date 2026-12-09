@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { App as NativeApp } from "@capacitor/app";
-import { isNative } from "./lib/speech";
+import { isNative, setEngine } from "./lib/speech";
 import { useData } from "./lib/store";
 import Practice from "./screens/Practice";
 import Texts from "./screens/Texts";
@@ -20,6 +20,7 @@ const TABS: { id: Tab; label: string; icon: Parameters<typeof Icon>[0]["name"] }
 export default function App() {
   const store = useData();
   const [tab, setTab] = useState<Tab>("practice");
+  setEngine(store.data.settings.engine);
   const tabRef = useRef(tab);
   tabRef.current = tab;
 

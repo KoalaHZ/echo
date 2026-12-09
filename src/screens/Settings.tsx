@@ -73,6 +73,30 @@ export default function SettingsScreen({ store }: { store: Store }) {
         <p className="note">朗读和识别都用这个口音。</p>
       </section>
 
+      {isNative && (
+        <section className="group">
+          <h2>语音引擎</h2>
+          <div className="seg">
+            {(
+              [
+                ["builtin", "内置离线（推荐）"],
+                ["system", "手机系统"],
+              ] as const
+            ).map(([k, label]) => (
+              <button key={k} className={s.engine === k ? "on" : ""} onClick={() => set("engine", k)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="note">
+            {s.engine === "builtin"
+              ? "朗读和识别都用 App 自带的引擎，不联网、不依赖手机厂商，还能回放自己的录音。"
+              : "用手机自带的朗读和识别（需要 Google 语音服务），识别准确度通常更高。"}
+            {diag && diag.builtin === false && " 这个版本没有带内置引擎。"}
+          </p>
+        </section>
+      )}
+
       <section className="group">
         <h2>
           朗读语速 <span className="val">{s.rate.toFixed(2)}×</span>
@@ -94,12 +118,14 @@ export default function SettingsScreen({ store }: { store: Store }) {
         <Toggle label="切换句子时自动朗读" on={s.autoPlay} set={(v) => set("autoPlay", v)} />
         <Toggle label="显示中文翻译" hint="句库的句子带翻译和关键词" on={s.showZh} set={(v) => set("showZh", v)} />
         <Toggle label="长句拆成短句练" hint="超过 14 个词的句子在逗号处拆开" on={s.splitLong} set={(v) => set("splitLong", v)} />
+        {s.engine === "system" && (
         <Toggle
           label="优先离线识别"
           hint="不联网也能用，需要手机里有离线英语语音包"
           on={s.preferOffline}
           set={(v) => set("preferOffline", v)}
         />
+        )}
       </section>
 
       <section className="group">
@@ -138,6 +164,8 @@ export default function SettingsScreen({ store }: { store: Store }) {
           <details>
             <summary>语音诊断（出问题时截图发给我）</summary>
             <dl className="diag">
+              <dt>内置引擎</dt>
+              <dd>{yes(diag.builtin)}</dd>
               <dt>手机</dt>
               <dd>
                 {diag.device} · Android {diag.android}
