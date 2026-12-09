@@ -170,7 +170,9 @@ export default function SettingsScreen({ store }: { store: Store }) {
         <details>
           <summary>识别不了或必须联网？</summary>
           <ol>
-            <li>确认手机装有 Google 应用（或"Speech Services by Google"）。</li>
+            <li>
+              在 Play 商店安装 Google 的 <b>Speech Recognition &amp; Synthesis</b>（Google 语音服务）。国行手机（一加、OPPO、小米等）默认没有它，英语识别和英音朗读都靠它。装好后回来点"重置识别方式"。
+            </li>
             <li>
               下载离线包：手机 <b>设置</b> → 搜索"<b>语音输入</b>"或"<b>离线语音识别</b>" → 下载 <b>English (US)</b>，要英音再下载{" "}
               <b>English (UK)</b>。

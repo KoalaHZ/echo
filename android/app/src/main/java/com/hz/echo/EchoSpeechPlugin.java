@@ -150,7 +150,7 @@ public class EchoSpeechPlugin extends Plugin {
                 initTts(GOOGLE_TTS);
                 return;
             }
-            call.reject("手机的朗读引擎没有英语语音。请在 设置 → 管理朗读语音 里安装英语，或安装\"Google 语音服务\"。", "NO_ENGLISH_VOICE");
+            call.reject("手机的朗读引擎没有这种英语语音。请在 Play 商店安装 Google 的\"Speech Recognition & Synthesis\"（Google 语音服务）。", "NO_ENGLISH_VOICE");
             return;
         }
         tts.setLanguage(chosen);
@@ -334,7 +334,7 @@ public class EchoSpeechPlugin extends Plugin {
             PluginCall c = pending;
             pending = null;
             c.reject(
-                "这台手机的语音识别暂时不支持英语。请安装或更新 Google 应用，并下载英语离线语音包（设置页有说明）。[" + String.join("; ", attemptLog) + "]",
+                "这台手机没有可用的英语语音识别。请在 Play 商店安装 Google 的\"Speech Recognition & Synthesis\"（Google 语音服务），装好后到 Echo 设置里点\"重置识别方式\"。[" + String.join("; ", attemptLog) + "]",
                 "NO_RECOGNIZER"
             );
             return;
@@ -542,7 +542,10 @@ public class EchoSpeechPlugin extends Plugin {
             destroyRecognizer();
             if (pending == null) return;
             attemptLog.add(shortRoute(route) + "/" + lang + ":" + error);
-            if (setupError(error) && !heardSpeech) {
+            // A third-party app's recogniser (e.g. a chat app) refusing us reports "insufficient
+            // permissions" even though Echo has the microphone: treat it as "try the next one".
+            boolean refused = error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS && getPermissionState("microphone") == PermissionState.GRANTED;
+            if ((setupError(error) || refused) && !heardSpeech) {
                 attemptIndex++;
                 tryAttempt();
                 return;
