@@ -27,6 +27,13 @@ test("numbers, contractions and homophones compare fairly", () => {
   assert.equal(scoreAttempt("Don't worry, it's fine.", "dont worry its fine").grade, "5");
   assert.equal(scoreAttempt("I can hear you.", "i can here you").grade, "5");
   assert.deepEqual(tokens("well-known 100%"), ["well", "known", "one", "hundred", "percent"]);
+  assert.deepEqual(tokens("$1.2 million"), tokens("1.2 million dollars"));
+  assert.deepEqual(tokens("$1.2m"), ["one", "point", "two", "million", "dollars"]);
+  assert.deepEqual(tokens("up 8.5%."), ["up", "eight", "point", "five", "percent"]);
+  assert.deepEqual(tokens("at 9:30"), ["at", "nine", "thirty"]);
+  assert.deepEqual(tokens("by 3:05 pm"), ["by", "three", "oh", "five", "pm"]);
+  assert.deepEqual(tokens("costs $15."), ["costs", "fifteen", "dollars"]);
+  assert.equal(scoreAttempt("Revenue grew 8.5% to $1.2 million.", "revenue grew 8.5% to $1.2 million").grade, "5");
 });
 
 test("extra words are reported and cost a little", () => {

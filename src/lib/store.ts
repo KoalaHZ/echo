@@ -4,6 +4,7 @@ import type { Accent } from "./speech";
 import type { SentenceItem } from "./bank";
 import { splitSentences } from "./text";
 import { SAMPLES } from "../samples";
+import { PACKS, packItems } from "../packs";
 
 export interface Settings {
   accent: Accent;
@@ -65,8 +66,20 @@ export const DEFAULT_SETTINGS: Settings = {
   showZh: true,
 };
 
+/** Every built-in text: scenario packs first, then the original small samples. */
+function builtins(): PracticeText[] {
+  const fromPacks = PACKS.flatMap((p) =>
+    p.texts.map((t) => {
+      const items = packItems(t.lines);
+      return { id: t.id, title: t.title, body: items.map((i) => i.en).join("\n"), items, builtin: true, pos: 0, best: {}, updated: 0 };
+    }),
+  );
+  const samples = SAMPLES.map((s) => ({ ...s, builtin: true, pos: 0, best: {}, updated: 0 }));
+  return [...fromPacks, ...samples];
+}
+
 function fresh(): Data {
-  const texts = SAMPLES.map((s) => ({ ...s, builtin: true, pos: 0, best: {}, updated: 0 }));
+  const texts = builtins();
   return { version: 1, settings: DEFAULT_SETTINGS, texts, currentId: texts[0].id, words: {}, days: {}, bankCursor: {} };
 }
 
@@ -78,8 +91,7 @@ function load(): Data {
     d.settings = { ...DEFAULT_SETTINGS, ...d.settings };
     d.bankCursor ??= {};
     // New built-in texts shipped in a later version appear without touching the user's own.
-    for (const s of SAMPLES)
-      if (!d.texts.some((t) => t.id === s.id)) d.texts.push({ ...s, builtin: true, pos: 0, best: {}, updated: 0 });
+    for (const b of builtins()) if (!d.texts.some((t) => t.id === b.id)) d.texts.push(b);
     if (!d.texts.some((t) => t.id === d.currentId)) d.currentId = d.texts[0]?.id ?? "";
     return d;
   } catch {

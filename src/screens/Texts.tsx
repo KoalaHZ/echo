@@ -4,6 +4,7 @@ import { Icon } from "../Icon";
 import { newId, sentencesOf, type PracticeText, type useData } from "../lib/store";
 import { ALL, loadBankIndex, type BankIndex, type BankTopic } from "../lib/bank";
 import { bankTextId, bankTitle, openBank } from "../lib/bankActions";
+import { PACKS, PACK_OF } from "../packs";
 import { splitSentences } from "../lib/text";
 
 type Store = ReturnType<typeof useData>;
@@ -16,6 +17,7 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
   const [bankError, setBankError] = useState("");
   const [openTopic, setOpenTopic] = useState<BankTopic | null>(null);
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     loadBankIndex().then(setBank, (e) => setBankError(String(e?.message ?? e)));
@@ -56,7 +58,7 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
               ...d,
               texts: d.texts.map((t) =>
                 t.id === editing.id
-                  ? { ...t, title, body, updated: Date.now(), ...(changed ? { pos: 0, best: {} } : {}) }
+                  ? { ...t, title, body, updated: Date.now(), ...(changed ? { pos: 0, best: {}, items: undefined } : {}) }
                   : t,
               ),
             }));
@@ -66,6 +68,85 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
       />
     );
 
+  const renderText = (t: PracticeText) => {
+    const list = sentencesOf(t, data.settings.splitLong);
+    const n = list.length;
+    const done = Object.keys(t.best).filter((k) => Number(k) < n).length;
+    return (
+      <li key={t.id} className={t.id === data.currentId ? "cur" : ""}>
+        <button className="text-main" onClick={() => choose(t.id)}>
+          <span className="title">{t.title}</span>
+          <span className="preview">{list[Math.min(t.pos, n - 1)] ?? ""}</span>
+          <span className="sub">
+            {n} 句 · 已练 {done}
+          </span>
+          <span className="bar">
+            <i style={{ width: `${n ? (done / n) * 100 : 0}%` }} />
+          </span>
+        </button>
+        <div className="text-actions">
+          <button className="icon-btn" onClick={() => setEditing(t)} aria-label="编辑">
+            <Icon name="edit" size={18} />
+          </button>
+          {confirmDelete === t.id ? (
+            <button
+              className="icon-btn danger"
+              onClick={() => {
+                update((d) => {
+                  const texts = d.texts.filter((x) => x.id !== t.id);
+                  return { ...d, texts, currentId: d.currentId === t.id ? (texts[0]?.id ?? "") : d.currentId };
+                });
+                setConfirmDelete(null);
+              }}
+            >
+              确认删除
+            </button>
+          ) : (
+            <button className="icon-btn" onClick={() => setConfirmDelete(t.id)} aria-label="删除">
+              <Icon name="trash" size={18} />
+            </button>
+          )}
+        </div>
+      </li>
+    );
+  };
+
+  const groups = [
+    ...PACKS.map((p) => ({ id: p.id, name: p.name, desc: p.desc, texts: data.texts.filter((t) => PACK_OF[t.id] === p.id) })),
+    {
+      id: "mine",
+      name: "我的文本",
+      desc: "你粘贴的课文、新闻、台词、雅思答案",
+      texts: data.texts.filter((t) => !t.builtin && !t.bank),
+    },
+    {
+      id: "basic",
+      name: "基础练习",
+      desc: "日常、会议、旅行、雅思、难点发音",
+      texts: data.texts.filter((t) => t.builtin && !t.bank && !PACK_OF[t.id]),
+    },
+  ];
+  const isOpen = (g: (typeof groups)[number]) => open[g.id] ?? g.texts.some((t) => t.id === data.currentId);
+
+  const groupView = (g: (typeof groups)[number]) => (
+    <section key={g.id} className="group-block">
+      <button className={`group-head${isOpen(g) ? " open" : ""}`} onClick={() => setOpen({ ...open, [g.id]: !isOpen(g) })}>
+        <span>
+          <b>{g.name}</b>
+          <small>{g.desc}</small>
+        </span>
+        <em>{g.texts.length} 篇</em>
+        <Icon name="next" size={18} />
+      </button>
+      {isOpen(g) &&
+        (g.texts.length ? (
+          <ul className="texts">{g.texts.map(renderText)}</ul>
+        ) : (
+          <p className="lead">还没有。点右上角"粘贴新文本"添加。</p>
+        ))}
+    </section>
+  );
+
   return (
     <div className="list-screen">
       <header className="screen-head">
@@ -74,6 +155,11 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
           <Icon name="plus" size={18} /> 粘贴新文本
         </button>
       </header>
+      <p className="lead">
+        <b>点一篇开始跟读。</b>场景包每句都带中文。
+      </p>
+      {groups.slice(0, PACKS.length + 1).map(groupView)}
+
       <h2 className="section">
         雅思句库 <span>{bank ? `${bank.topics.reduce((a, t) => a + t.count, 0).toLocaleString()} 句 · 带中文` : ""}</span>
       </h2>
@@ -120,55 +206,8 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
         </div>
       )}
 
-      <h2 className="section">我的文本</h2>
-      <p className="lead">
-        <b>点一篇开始跟读。</b>也可以粘贴任何英文段落（课文、新闻、台词、雅思答案），会自动拆成一句一句来练。
-      </p>
-      <ul className="texts">
-        {data.texts.filter((t) => !t.bank).map((t) => {
-          const list = sentencesOf(t, data.settings.splitLong);
-          const n = list.length;
-          const done = Object.keys(t.best).filter((k) => Number(k) < n).length;
-          return (
-            <li key={t.id} className={t.id === data.currentId ? "cur" : ""}>
-              <button className="text-main" onClick={() => choose(t.id)}>
-                <span className="title">{t.title}</span>
-                <span className="preview">{list[Math.min(t.pos, n - 1)] ?? ""}</span>
-                <span className="sub">
-                  {n} 句 · 已练 {done}
-                  {t.builtin ? " · 内置" : ""}
-                </span>
-                <span className="bar">
-                  <i style={{ width: `${n ? (done / n) * 100 : 0}%` }} />
-                </span>
-              </button>
-              <div className="text-actions">
-                <button className="icon-btn" onClick={() => setEditing(t)} aria-label="编辑">
-                  <Icon name="edit" size={18} />
-                </button>
-                {confirmDelete === t.id ? (
-                  <button
-                    className="icon-btn danger"
-                    onClick={() => {
-                      update((d) => {
-                        const texts = d.texts.filter((x) => x.id !== t.id);
-                        return { ...d, texts, currentId: d.currentId === t.id ? (texts[0]?.id ?? "") : d.currentId };
-                      });
-                      setConfirmDelete(null);
-                    }}
-                  >
-                    确认删除
-                  </button>
-                ) : (
-                  <button className="icon-btn" onClick={() => setConfirmDelete(t.id)} aria-label="删除">
-                    <Icon name="trash" size={18} />
-                  </button>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+      <div className="spacer" />
+      {groupView(groups[groups.length - 1])}
     </div>
   );
 }

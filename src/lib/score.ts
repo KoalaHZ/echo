@@ -2,7 +2,7 @@
  * Word-level scoring: align what the recogniser heard with the target sentence,
  * mark each word, and turn the result into a 0-5 grade such as "4+".
  */
-import { tokenize, tokens, words } from "./text";
+import { fixMoneyOrder, tokenize, tokens, words } from "./text";
 
 export type WordStatus = "ok" | "close" | "missed" | "plain";
 
@@ -117,6 +117,7 @@ export function scoreAttempt(sentence: string, heard: string): Score {
       owner.push(i);
     }),
   );
+  fixMoneyOrder(target);
   const heardTokens = tokens(heard);
   const state: WordStatus[] = new Array(target.length).fill("missed");
   const heardAt: (string | undefined)[] = new Array(target.length).fill(undefined);

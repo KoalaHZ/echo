@@ -94,8 +94,25 @@ const SAME: Record<string, string> = {
 export function tokenize(word: string): string[] {
   let w = word.toLowerCase().replace(/[’‘`]/g, "'");
   w = w.replace(/%/g, " percent ").replace(/&/g, " and ");
+  // "$5" is said "five dollars"; "$1.2m" / "$1.2 million" is said "one point two million dollars".
+  w = w.replace(/(?:s|us)?\$(\d[\d,]*(?:\.\d+)?)(k|m|bn)?\b/g, (_, n: string, scale?: string) => {
+    const s = scale === "k" ? " thousand" : scale === "m" ? " million" : scale === "bn" ? " billion" : "";
+    return ` ${n}${s} dollars `;
+  });
   const out: string[] = [];
   for (const piece of w.split(/[\s\-–—/]+/)) {
+    const num = piece.replace(/[^0-9.:,]/g, "");
+    const time = /^(\d{1,2}):(\d{2})$/.exec(num);
+    if (time && /^[\d:]+[^a-z0-9]*$/.test(piece)) {
+      out.push(...numberWords(Number(time[1])));
+      if (time[2] !== "00") out.push(...(time[2][0] === "0" ? ["oh", ONES[Number(time[2][1])]] : numberWords(Number(time[2]))));
+      continue;
+    }
+    const dec = /^(\d{1,3})\.(\d+)$/.exec(num.replace(/,/g, "").replace(/\.$/, ""));
+    if (dec && /^[\d.,]+[^a-z0-9]*$/.test(piece)) {
+      out.push(...numberWords(Number(dec[1])), "point", ...dec[2].split("").map((d) => ONES[Number(d)]));
+      continue;
+    }
     const clean = piece.replace(/[^a-z0-9']/g, "").replace(/'/g, "");
     if (!clean) continue;
     if (/^\d+$/.test(clean) && clean.length <= 3) {
@@ -107,7 +124,14 @@ export function tokenize(word: string): string[] {
   return out;
 }
 
+/** "$1.2 million" tokenizes word by word as "… dollars million": put the scale word first, as it is said. */
+export function fixMoneyOrder(t: string[]): string[] {
+  for (let i = 0; i + 1 < t.length; i++)
+    if (t[i] === "dollars" && /^(thousand|million|billion)$/.test(t[i + 1])) [t[i], t[i + 1]] = [t[i + 1], t[i]];
+  return t;
+}
+
 /** Comparison tokens for a whole sentence. */
 export function tokens(s: string): string[] {
-  return words(s).flatMap(tokenize);
+  return fixMoneyOrder(words(s).flatMap(tokenize));
 }
