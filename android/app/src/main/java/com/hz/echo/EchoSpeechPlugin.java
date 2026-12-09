@@ -200,7 +200,7 @@ public class EchoSpeechPlugin extends Plugin {
             if (matches != null) {
                 for (int i = 0; i < matches.size(); i++) {
                     m.put(matches.get(i));
-                    c.put(scores != null && i < scores.length ? (double) scores[i] : -1.0);
+                    c.put((Object) Double.valueOf(scores != null && i < scores.length ? scores[i] : -1.0));
                 }
             }
             if (pending != null) {
