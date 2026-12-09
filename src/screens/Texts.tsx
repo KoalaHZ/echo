@@ -51,15 +51,19 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
           <Icon name="plus" size={18} /> 粘贴新文本
         </button>
       </header>
-      <p className="lead">粘贴任何英文段落（课文、新闻、台词、雅思答案），会自动拆成一句一句来练。</p>
+      <p className="lead">
+        <b>点一篇开始跟读。</b>也可以粘贴任何英文段落（课文、新闻、台词、雅思答案），会自动拆成一句一句来练。
+      </p>
       <ul className="texts">
         {data.texts.map((t) => {
-          const n = splitSentences(t.body, data.settings.splitLong ? 14 : 0).length;
+          const list = splitSentences(t.body, data.settings.splitLong ? 14 : 0);
+          const n = list.length;
           const done = Object.keys(t.best).filter((k) => Number(k) < n).length;
           return (
             <li key={t.id} className={t.id === data.currentId ? "cur" : ""}>
               <button className="text-main" onClick={() => choose(t.id)}>
                 <span className="title">{t.title}</span>
+                <span className="preview">{list[Math.min(t.pos, n - 1)] ?? ""}</span>
                 <span className="sub">
                   {n} 句 · 已练 {done}
                   {t.builtin ? " · 内置" : ""}
