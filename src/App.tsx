@@ -1,0 +1,55 @@
+import { useEffect, useRef, useState } from "react";
+import { App as NativeApp } from "@capacitor/app";
+import { isNative } from "./lib/speech";
+import { useData } from "./lib/store";
+import Practice from "./screens/Practice";
+import Texts from "./screens/Texts";
+import Words from "./screens/Words";
+import SettingsScreen from "./screens/Settings";
+import { Icon } from "./Icon";
+
+export type Tab = "practice" | "texts" | "words" | "settings";
+
+const TABS: { id: Tab; label: string; icon: Parameters<typeof Icon>[0]["name"] }[] = [
+  { id: "practice", label: "跟读", icon: "mic" },
+  { id: "texts", label: "文本", icon: "book" },
+  { id: "words", label: "易错词", icon: "target" },
+  { id: "settings", label: "设置", icon: "sliders" },
+];
+
+export default function App() {
+  const store = useData();
+  const [tab, setTab] = useState<Tab>("practice");
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+
+  useEffect(() => {
+    if (!isNative) return;
+    const sub = NativeApp.addListener("backButton", () => {
+      if (tabRef.current !== "practice") setTab("practice");
+      else NativeApp.minimizeApp();
+    });
+    return () => {
+      sub.then((s) => s.remove());
+    };
+  }, []);
+
+  return (
+    <div className="app">
+      <main className="screen">
+        {tab === "practice" && <Practice store={store} go={setTab} />}
+        {tab === "texts" && <Texts store={store} go={setTab} />}
+        {tab === "words" && <Words store={store} go={setTab} />}
+        {tab === "settings" && <SettingsScreen store={store} />}
+      </main>
+      <nav className="tabs">
+        {TABS.map((t) => (
+          <button key={t.id} className={tab === t.id ? "tab on" : "tab"} onClick={() => setTab(t.id)}>
+            <Icon name={t.icon} />
+            <span>{t.label}</span>
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}

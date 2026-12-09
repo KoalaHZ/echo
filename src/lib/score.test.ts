@@ -1,0 +1,57 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { gradeFor, scoreAttempt } from "./score";
+import { splitSentences, tokens } from "./text";
+
+test("perfect repeat gets a 5", () => {
+  const s = scoreAttempt("I usually take the bus to work.", "i usually take the bus to work");
+  assert.equal(s.grade, "5");
+  assert.ok(s.words.every((w) => w.status === "ok"));
+});
+
+test("missed word is marked and lowers the grade", () => {
+  const s = scoreAttempt("I usually take the bus to work.", "i take the bus to work");
+  assert.equal(s.words[1].status, "missed");
+  assert.equal(s.words[1].text, "usually");
+  assert.ok(s.band < 5 && s.band >= 3, s.grade);
+});
+
+test("near miss is marked close and keeps what was heard", () => {
+  const s = scoreAttempt("She walks to the station.", "she walk to the station");
+  assert.equal(s.words[1].status, "close");
+  assert.equal(s.words[1].heard, "walk");
+});
+
+test("numbers, contractions and homophones compare fairly", () => {
+  assert.equal(scoreAttempt("We need 2 tickets for 15 people.", "we need two tickets for fifteen people").grade, "5");
+  assert.equal(scoreAttempt("Don't worry, it's fine.", "dont worry its fine").grade, "5");
+  assert.equal(scoreAttempt("I can hear you.", "i can here you").grade, "5");
+  assert.deepEqual(tokens("well-known 100%"), ["well", "known", "one", "hundred", "percent"]);
+});
+
+test("extra words are reported and cost a little", () => {
+  const s = scoreAttempt("Thank you very much.", "thank you very very much indeed");
+  assert.deepEqual(s.extra.sort(), ["indeed", "very"]);
+  assert.ok(s.accuracy < 1);
+});
+
+test("silence scores zero", () => {
+  assert.equal(scoreAttempt("Good morning.", "").grade, "0");
+});
+
+test("grade bands", () => {
+  assert.equal(gradeFor(1).grade, "5");
+  assert.equal(gradeFor(0.86).grade, "4+");
+  assert.equal(gradeFor(0.6).verdict, "还行");
+});
+
+test("sentence split keeps abbreviations and cuts long sentences", () => {
+  assert.deepEqual(splitSentences("Mr. Lee is here. Is he ready? Yes!"), ["Mr. Lee is here.", "Is he ready?", "Yes!"]);
+  assert.deepEqual(splitSentences("Morning! Did you sleep well?\nYes."), ["Morning! Did you sleep well?", "Yes."]);
+  const long =
+    "When the meeting finally ended, everyone rushed to the lifts, but the doors were stuck, so we took the stairs down to the lobby together.";
+  const parts = splitSentences(long, 12);
+  assert.ok(parts.length >= 2);
+  assert.ok(parts.every((p) => p.split(" ").length <= 14), parts.join(" | "));
+  assert.equal(parts.join(" "), long);
+});

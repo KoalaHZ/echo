@@ -1,0 +1,168 @@
+/**
+ * Speech in and out. On Android: the phone's own text-to-speech and speech recogniser
+ * (our EchoSpeech plugin, offline first). In a desktop browser: Web Speech where it
+ * exists, otherwise typed input so the app can still be tried out.
+ */
+import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
+import { TextToSpeech } from "@capacitor-community/text-to-speech";
+
+export type Accent = "en-US" | "en-GB";
+export type ListenMode = "native" | "web" | "typed";
+
+interface EchoSpeechPlugin {
+  available(): Promise<{ available: boolean }>;
+  listen(o: { lang: string; preferOffline: boolean }): Promise<{ matches: string[]; confidence: number[] }>;
+  stop(): Promise<void>;
+  cancel(): Promise<void>;
+  addListener(event: "partial", fn: (d: { text: string }) => void): Promise<PluginListenerHandle>;
+  addListener(event: "state", fn: (d: { state: "ready" | "speaking" | "processing" }) => void): Promise<PluginListenerHandle>;
+  addListener(event: "level", fn: (d: { rms: number }) => void): Promise<PluginListenerHandle>;
+}
+
+const EchoSpeech = registerPlugin<EchoSpeechPlugin>("EchoSpeech");
+export const isNative = Capacitor.isNativePlatform();
+
+type WebRecognition = {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  continuous: boolean;
+  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+  abort(): void;
+};
+const WebRecognitionCtor: (new () => WebRecognition) | undefined =
+  typeof window === "undefined"
+    ? undefined
+    : ((window as unknown as Record<string, unknown>).SpeechRecognition ??
+        (window as unknown as Record<string, unknown>).webkitSpeechRecognition) as (new () => WebRecognition) | undefined;
+
+export function listenMode(): ListenMode {
+  if (isNative) return "native";
+  return WebRecognitionCtor ? "web" : "typed";
+}
+
+export async function recogniserAvailable(): Promise<boolean> {
+  if (!isNative) return listenMode() !== "typed";
+  try {
+    return (await EchoSpeech.available()).available;
+  } catch {
+    return false;
+  }
+}
+
+export interface ListenHandlers {
+  onPartial?: (text: string) => void;
+  onLevel?: (level: number) => void;
+  onState?: (state: "ready" | "speaking" | "processing") => void;
+}
+
+export class ListenError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+  ) {
+    super(message);
+  }
+}
+
+let webActive: WebRecognition | null = null;
+
+/** Listen once and return the best transcript ("" if nothing was heard). */
+export async function listen(lang: Accent, preferOffline: boolean, h: ListenHandlers = {}): Promise<string> {
+  if (isNative) {
+    const subs = await Promise.all([
+      EchoSpeech.addListener("partial", (d) => h.onPartial?.(d.text)),
+      EchoSpeech.addListener("level", (d) => h.onLevel?.(Math.max(0, Math.min(1, (d.rms + 2) / 12)))),
+      EchoSpeech.addListener("state", (d) => h.onState?.(d.state)),
+    ]);
+    try {
+      const r = await EchoSpeech.listen({ lang, preferOffline });
+      return r.matches[0] ?? "";
+    } catch (e) {
+      const err = e as { message?: string; code?: string };
+      throw new ListenError(err.message || "识别出错", err.code || "ERROR");
+    } finally {
+      subs.forEach((s) => s.remove());
+    }
+  }
+  if (!WebRecognitionCtor) throw new ListenError("这个浏览器不支持语音识别", "UNAVAILABLE");
+  return new Promise((resolve, reject) => {
+    const rec = new WebRecognitionCtor();
+    webActive = rec;
+    rec.lang = lang;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    rec.continuous = false;
+    let final = "";
+    let failed = false;
+    h.onState?.("ready");
+    rec.onresult = (e) => {
+      let text = "";
+      for (let i = 0; i < e.results.length; i++) {
+        text += e.results[i][0].transcript;
+        if (e.results[i].isFinal) final = text;
+      }
+      h.onState?.("speaking");
+      h.onPartial?.(text);
+    };
+    rec.onerror = (e) => {
+      failed = true;
+      reject(new ListenError(e.error === "no-speech" ? "没听到声音，再说一次" : `识别出错（${e.error}）`, e.error));
+    };
+    rec.onend = () => {
+      webActive = null;
+      if (!failed) resolve(final);
+    };
+    rec.start();
+  });
+}
+
+/** Finish listening now and score what was heard so far. */
+export async function stopListening(): Promise<void> {
+  if (isNative) await EchoSpeech.stop().catch(() => null);
+  else webActive?.stop();
+}
+
+export async function cancelListening(): Promise<void> {
+  if (isNative) await EchoSpeech.cancel().catch(() => null);
+  else webActive?.abort();
+}
+
+/** Speak text aloud. Resolves when finished (or stopped). */
+export async function speak(text: string, lang: Accent, rate: number): Promise<void> {
+  await stopSpeaking();
+  if (isNative) {
+    await TextToSpeech.speak({ text, lang, rate, pitch: 1, volume: 1, category: "playback" }).catch(() => null);
+    return;
+  }
+  if (!("speechSynthesis" in window)) return;
+  await new Promise<void>((resolve) => {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang;
+    u.rate = rate;
+    const voice = speechSynthesis.getVoices().find((v) => v.lang.replace("_", "-") === lang);
+    if (voice) u.voice = voice;
+    u.onend = u.onerror = () => resolve();
+    speechSynthesis.speak(u);
+  });
+}
+
+export async function stopSpeaking(): Promise<void> {
+  if (isNative) await TextToSpeech.stop().catch(() => null);
+  else if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+
+/** Open the phone's text-to-speech settings so the user can install an English voice. */
+export async function openVoiceInstall(): Promise<boolean> {
+  if (!isNative) return false;
+  try {
+    await TextToSpeech.openInstall();
+    return true;
+  } catch {
+    return false;
+  }
+}

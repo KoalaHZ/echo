@@ -1,0 +1,113 @@
+/** Text helpers: split practice text into sentences, and turn speech into comparable tokens. */
+
+const ABBREV = new Set([
+  "mr", "mrs", "ms", "dr", "prof", "sr", "jr", "st", "vs", "etc", "e.g", "i.e", "u.s", "u.k", "a.m", "p.m", "no",
+]);
+
+/** Split a block of text into practice sentences. Long sentences are cut at commas or semicolons when `maxWords` is set. */
+export function splitSentences(text: string, maxWords = 0): string[] {
+  const out: string[] = [];
+  for (const para of text.replace(/\r/g, "").split(/\n+/)) {
+    const p = para.trim();
+    if (!p) continue;
+    let start = 0;
+    const re = /[.!?…]+["'”’)\]]*(?=\s+|$)/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(p))) {
+      const end = m.index + m[0].length;
+      const piece = p.slice(start, end);
+      const before = p.slice(start, m.index).split(/\s+/).pop()?.toLowerCase() ?? "";
+      if (m[0] === "." && ABBREV.has(before.replace(/\.$/, ""))) continue;
+      // "Morning!" or "Yes." on its own is too short to practise: keep it with the next sentence.
+      if (words(piece).length < 3 && p.slice(end).trim()) continue;
+      push(piece);
+      start = end;
+    }
+    push(p.slice(start));
+  }
+  return out;
+
+  function push(s: string) {
+    const t = s.trim();
+    if (!t || !/[a-z0-9]/i.test(t)) return;
+    if (maxWords > 0 && words(t).length > maxWords) out.push(...chunk(t, maxWords));
+    else out.push(t);
+  }
+}
+
+/** Cut a long sentence at clause punctuation into pieces of at most about `max` words. */
+function chunk(s: string, max: number): string[] {
+  const parts = s.split(/(?<=[,;:—–])\s+/);
+  const out: string[] = [];
+  let cur = "";
+  for (const part of parts) {
+    const next = cur ? `${cur} ${part}` : part;
+    if (cur && words(next).length > max) {
+      out.push(cur);
+      cur = part;
+    } else cur = next;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+/** Visible words of a sentence, keeping their punctuation, for display. */
+export function words(s: string): string[] {
+  return s.trim().split(/\s+/).filter(Boolean);
+}
+
+const ONES = [
+  "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+  "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+];
+const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+
+function numberWords(n: number): string[] {
+  if (n < 20) return [ONES[n]];
+  if (n < 100) return n % 10 ? [TENS[Math.floor(n / 10)], ONES[n % 10]] : [TENS[n / 10]];
+  if (n < 1000) {
+    const rest = n % 100;
+    return [ONES[Math.floor(n / 100)], "hundred", ...(rest ? numberWords(rest) : [])];
+  }
+  return [String(n)];
+}
+
+const SAME: Record<string, string> = {
+  okay: "ok",
+  mister: "mr",
+  missus: "mrs",
+  doctor: "dr",
+  percent: "percent",
+  "%": "percent",
+  "&": "and",
+  alright: "allright",
+  grey: "gray",
+  colour: "color",
+  favourite: "favorite",
+  centre: "center",
+  theatre: "theater",
+  organise: "organize",
+  realise: "realize",
+};
+
+/** Normalise one display word into zero or more comparison tokens. */
+export function tokenize(word: string): string[] {
+  let w = word.toLowerCase().replace(/[’‘`]/g, "'");
+  w = w.replace(/%/g, " percent ").replace(/&/g, " and ");
+  const out: string[] = [];
+  for (const piece of w.split(/[\s\-–—/]+/)) {
+    const clean = piece.replace(/[^a-z0-9']/g, "").replace(/'/g, "");
+    if (!clean) continue;
+    if (/^\d+$/.test(clean) && clean.length <= 3) {
+      out.push(...numberWords(Number(clean)));
+      continue;
+    }
+    out.push(SAME[clean] ?? clean);
+  }
+  return out;
+}
+
+/** Comparison tokens for a whole sentence. */
+export function tokens(s: string): string[] {
+  return words(s).flatMap(tokenize);
+}

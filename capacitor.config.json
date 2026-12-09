@@ -1,0 +1,13 @@
+{
+  "appId": "com.hz.echo",
+  "appName": "Echo 跟读",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#F4F1EA"
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "LIGHT"
+    }
+  }
+}

@@ -1,0 +1,24 @@
+# Echo 跟读 — HZ 的英语跟读 App（Android）
+
+听句子 → 跟读 → 打分 0–5 → 标出要练的词。练习方式参考 vikonix/Mimora（MIT），但代码是独立重写的：Mimora 是需要 16 GB 内存的桌面 Python 程序，这里改用手机自带的语音引擎。
+
+## 结构
+- Web 应用：Vite + React + TypeScript，`src/`
+  - `lib/score.ts`：词级对齐评分（Levenshtein 对齐、同音词/数字/近似词处理、0–5 分档），测试在 `lib/score.test.ts`
+  - `lib/text.ts`：拆句（过短的句子并入下一句，长句在逗号处拆短）、分词规范化
+  - `lib/speech.ts`：朗读（`@capacitor-community/text-to-speech`）+ 识别（自写插件 EchoSpeech）；浏览器里退回 Web Speech 或文字输入
+  - `lib/store.ts`：localStorage 数据（设置、文本、每句最佳分、易错词、每日统计）
+  - `samples.ts`：内置练习文本（原创）
+  - `screens/`：跟读 / 文本 / 易错词 / 设置
+- 安卓外壳：Capacitor 9，`capacitor.config.json`（appId `com.hz.echo`），`android/`
+  - 自写插件 `android/app/src/main/java/com/hz/echo/EchoSpeechPlugin.java`：Android SpeechRecognizer，`EXTRA_PREFER_OFFLINE`，事件 state / partial / level；在 `MainActivity` 里 registerPlugin
+  - 签名 `android/app/echo.keystore`（密码在 `android/app/build.gradle`）。不要更换，否则手机上无法覆盖安装、练习记录会丢失
+
+## 构建与发布
+- `.github/workflows/android.yml`：push 到 main 自动跑测试、构建签名 APK，发布为 GitHub Release（`apk-1.0.<run_number>`），只保留最新 3 个
+- 本地：Node ≥ 24；`npm ci && npm run dev`（端口 5190，浏览器里用文字输入模拟跟读）；`npm test`；`npx tsc -b`
+
+## 已知限制 / 后续可做
+- 评分基于"识别出的词"，识别器会把发音往真词上纠正，所以抓得到读错、漏读，抓不到细微口音
+- 还不能回放自己的录音（SpeechRecognizer 和录音会抢麦克风）；要做的话考虑先 AudioRecord 录音、再用 Android 13+ 的 `EXTRA_AUDIO_SOURCE` 把录音喂给识别器
+- 可加：音素级评分（wav2vec2 ONNX 模型，体积约 300 MB+）、每日目标、导入/导出数据
