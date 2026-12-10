@@ -11,7 +11,7 @@ import android.media.MediaRecorder;
 import com.k2fsa.sherpa.onnx.FeatureConfig;
 import com.k2fsa.sherpa.onnx.GeneratedAudio;
 import com.k2fsa.sherpa.onnx.OfflineModelConfig;
-import com.k2fsa.sherpa.onnx.OfflineMoonshineModelConfig;
+import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineRecognizer;
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig;
 import com.k2fsa.sherpa.onnx.OfflineStream;
@@ -31,7 +31,7 @@ import java.util.concurrent.Executors;
 
 /**
  * Speech engines bundled inside the APK (sherpa-onnx), so practice works on any phone,
- * fully offline: Moonshine for recognition, Piper voices (US and UK) for read-aloud.
+ * fully offline: Parakeet TDT 0.6B for recognition, Piper voices (US and UK) for read-aloud.
  *
  * Models live in assets/models (fetched at build time by scripts/fetch_models.sh).
  * espeak-ng-data is copied to app storage on first use because espeak needs real files.
@@ -93,9 +93,13 @@ public class OfflineSpeech {
     /** Load the recogniser and the voice in the background so the first use is quick. */
     public void warmUp(String lang) {
         worker.execute(() -> {
+            // The voice is small and needed first ("listen" comes before "repeat"); the recogniser
+            // is large, so it loads second.
+            try {
+                ensureVoice(lang);
+            } catch (Throwable ignored) {}
             try {
                 ensureRecognizer();
-                ensureVoice(lang);
             } catch (Throwable ignored) {}
         });
     }
@@ -128,15 +132,16 @@ public class OfflineSpeech {
         for (String c : children) copyAssetDir(from + "/" + c, new File(to, c));
     }
 
+    /** NVIDIA Parakeet TDT 0.6B v2 (int8): far more robust to accents and noise than small models. */
     private synchronized void ensureRecognizer() {
         if (recognizer != null) return;
-        OfflineMoonshineModelConfig m = new OfflineMoonshineModelConfig();
-        m.setPreprocessor(MODELS + "/asr/preprocess.onnx");
-        m.setEncoder(MODELS + "/asr/encode.int8.onnx");
-        m.setUncachedDecoder(MODELS + "/asr/uncached_decode.int8.onnx");
-        m.setCachedDecoder(MODELS + "/asr/cached_decode.int8.onnx");
+        OfflineTransducerModelConfig t = new OfflineTransducerModelConfig();
+        t.setEncoder(MODELS + "/asr/encoder.int8.onnx");
+        t.setDecoder(MODELS + "/asr/decoder.int8.onnx");
+        t.setJoiner(MODELS + "/asr/joiner.int8.onnx");
         OfflineModelConfig model = new OfflineModelConfig();
-        model.setMoonshine(m);
+        model.setTransducer(t);
+        model.setModelType("nemo_transducer");
         model.setTokens(MODELS + "/asr/tokens.txt");
         model.setNumThreads(4);
         model.setDebug(false);
@@ -146,6 +151,7 @@ public class OfflineSpeech {
         feat.setFeatureDim(80);
         config.setFeatConfig(feat);
         config.setModelConfig(model);
+        config.setDecodingMethod("greedy_search");
         recognizer = new OfflineRecognizer(assets, config);
     }
 
@@ -283,7 +289,7 @@ public class OfflineSpeech {
     // ------------------------------------------------------------------ recognition
 
     /**
-     * Record until the speaker stops (about 1.2 s of silence after speech), the user taps
+     * Record until the speaker stops (about 1.8 s of silence after speech), the user taps
      * stop, or 20 s pass; then recognise. Resolves with "" when no speech was heard.
      */
     @SuppressLint("MissingPermission")
@@ -350,7 +356,7 @@ public class OfflineSpeech {
                         } else if (frames > 7000 / 30) break; // nothing said in 7 s
                     } else {
                         quiet = rms < keep ? quiet + 1 : 0;
-                        if (quiet >= 1200 / 30) break; // 1.2 s of silence
+                        if (quiet >= 1800 / 30) break; // 1.8 s of silence: learners pause mid-sentence
                     }
                 }
                 rec.stop();

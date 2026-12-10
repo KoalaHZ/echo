@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Download the bundled speech engine (sherpa-onnx) and its models into the Android project.
-# Run before building the APK. Everything here is downloaded, not committed (about 180 MB).
+# Run before building the APK. Everything here is downloaded, not committed (about 690 MB).
 #   - sherpa-onnx Android library (Apache-2.0), arm64 only is packaged
-#   - Moonshine tiny English, int8 (MIT)           -> assets/models/asr
+#   - NVIDIA Parakeet TDT 0.6B v2, int8 (CC-BY-4.0) -> assets/models/asr  (about 630 MB)
 #   - Piper en_US lessac medium, int8 (MIT model)   -> assets/models/tts-us
 #   - Piper en_GB alba medium, int8                 -> assets/models/tts-gb
 #   - espeak-ng-data (GPL-3.0)                      -> assets/models/espeak-ng-data
@@ -22,11 +22,13 @@ fi
 
 fetch() { curl -fsSL --retry 3 "$BASE/$1" | tar xj -C "$TMP"; }
 
-if [ ! -f "$ASSETS/asr/tokens.txt" ]; then
-  fetch asr-models/sherpa-onnx-moonshine-tiny-en-int8.tar.bz2
+if [ ! -f "$ASSETS/asr/encoder.int8.onnx" ]; then
+  rm -rf "$ASSETS/asr"
+  fetch asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2
   mkdir -p "$ASSETS/asr"
-  M="$TMP/sherpa-onnx-moonshine-tiny-en-int8"
-  cp "$M"/preprocess.onnx "$M"/encode.int8.onnx "$M"/uncached_decode.int8.onnx "$M"/cached_decode.int8.onnx "$M"/tokens.txt "$ASSETS/asr/"
+  P="$TMP/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
+  cp "$P"/encoder.int8.onnx "$P"/decoder.int8.onnx "$P"/joiner.int8.onnx "$P"/tokens.txt "$ASSETS/asr/"
+  rm -rf "$P"
 fi
 
 voice() { # name dir
