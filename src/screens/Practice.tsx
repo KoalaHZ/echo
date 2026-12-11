@@ -17,6 +17,7 @@ import {
 import {
   gradeValue,
   MISTAKES_TEXT_ID,
+  WORDS_TEXT_ID,
   noteFinished,
   noteMistake,
   sentencesOf,
@@ -30,6 +31,7 @@ import { wordKey as keyOf } from "../lib/score";
 import { preloadDict } from "../lib/dict";
 import WordSheet from "../WordSheet";
 import ReadAll from "../ReadAll";
+import { onBack, pending } from "../lib/back";
 import { openBank } from "../lib/bankActions";
 
 type Store = ReturnType<typeof useData>;
@@ -73,6 +75,15 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   const autoOn = useRef(false);
 
   useEffect(() => preloadDict(), []);
+  // Opened from "weekly recording" on the texts screen: go straight to whole-text reading.
+  useEffect(() => {
+    if (pending.readAll) {
+      pending.readAll = false;
+      setReadAll(true);
+    }
+  }, []);
+  // Android back closes the word sheet first.
+  useEffect(() => (sheet ? onBack(() => setSheet(null)) : undefined), [sheet]);
   useEffect(() => () => {
     runId.current++;
   }, []);
@@ -193,11 +204,13 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         texts: d.texts.map((t) => {
           if (t.id !== textId) return t;
           let u = gradeValue(s.grade) > gradeValue(t.best[at]) ? { ...t, best: { ...t.best, [at]: s.grade } } : t;
-          if (last && t.builtin) u = noteFinished(u);
+          // Schedule reviews once the text has really been worked through (all but one sentence scored).
+          const scored = Object.keys(u.best).filter((k) => Number(k) < sentences.length).length;
+          if (last && t.builtin && scored >= sentences.length - 1) u = noteFinished(u);
           return u;
         }),
       };
-      next = noteMistake(next, it, s.band, textId === MISTAKES_TEXT_ID ? "错句本" : text!.title);
+      if (textId !== WORDS_TEXT_ID) next = noteMistake(next, it, s.band, textId === MISTAKES_TEXT_ID ? "错句本" : text!.title);
       return next;
     });
     return s;
@@ -307,6 +320,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       return;
     }
     stopRun();
+    if (phase === "listening") await cancelListening();
     const id = ++runId.current;
     setRun("all");
     const start = pos;

@@ -2,7 +2,8 @@
  * Whole-text reading: read the full text in one go, get one score, words per minute and the
  * recording. The weekly check passage is saved automatically, so you can hear your progress.
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { onBack } from "./lib/back";
 import { Icon } from "./Icon";
 import { scoreAttempt, type Score } from "./lib/score";
 import {
@@ -54,6 +55,8 @@ export default function ReadAll({
   const [lastId, setLastId] = useState("");
   const previous = data.readings.filter((r) => r.textId === text.id && r.id !== lastId).slice(-3).reverse();
   const modelRun = useRef(0);
+  const closeRef = useRef<() => void>(() => {});
+  useEffect(() => onBack(() => closeRef.current()), []);
   const mode = listenMode();
 
   async function model() {
@@ -152,6 +155,13 @@ export default function ReadAll({
       setPhase("error");
     }
   }
+
+  closeRef.current = () => {
+    modelRun.current++;
+    stopSpeaking();
+    cancelListening();
+    onClose();
+  };
 
   function close() {
     modelRun.current++;

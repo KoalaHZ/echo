@@ -17,6 +17,7 @@ import { bankTextId, bankTitle, openBank } from "../lib/bankActions";
 import { stageName, TRACKS, WEEKLY_TEXT_ID } from "../content";
 import type { Stage, Track } from "../content/types";
 import { deleteSaved, playSaved } from "../lib/speech";
+import { pending } from "../lib/back";
 import { splitSentences } from "../lib/text";
 
 type Store = ReturnType<typeof useData>;
@@ -280,10 +281,16 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
           );
         })}
         {!weeklyDone && (
-          <button className="today-row" onClick={() => choose(WEEKLY_TEXT_ID)}>
+          <button
+            className="today-row"
+            onClick={() => {
+              pending.readAll = true;
+              choose(WEEKLY_TEXT_ID);
+            }}
+          >
             <span>
               <b>每周录音</b>
-              <small>这周还没录：打开后点「整篇连读」</small>
+              <small>这周还没录，点这里直接开始（约 40 秒）</small>
             </span>
             <em>本周</em>
           </button>

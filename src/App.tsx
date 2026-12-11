@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { App as NativeApp } from "@capacitor/app";
 import { isNative, setEngine, setModelVoices } from "./lib/speech";
+import { handleBack } from "./lib/back";
 import { useData } from "./lib/store";
 import Practice from "./screens/Practice";
 import Texts from "./screens/Texts";
@@ -28,6 +29,7 @@ export default function App() {
   useEffect(() => {
     if (!isNative) return;
     const sub = NativeApp.addListener("backButton", () => {
+      if (handleBack()) return;
       if (tabRef.current !== "practice") setTab("practice");
       else NativeApp.minimizeApp();
     });
