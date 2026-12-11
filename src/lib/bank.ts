@@ -8,6 +8,10 @@ export interface SentenceItem {
   zh?: string;
   /** The vocabulary word this example was written for. */
   word?: string;
+  /** Word indices that belong to a ready-made chunk (highlighted). */
+  chunks?: number[];
+  /** For the mistake book: the key of the mistake this sentence came from. */
+  ref?: string;
 }
 
 export interface BankTopic {

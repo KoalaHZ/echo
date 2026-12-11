@@ -1,0 +1,49 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { TRACKS } from "./index";
+import { parseLines } from "./types";
+import { scoreAttempt } from "../lib/score";
+import { SAMPLES } from "../samples";
+
+test("every line has English and Chinese, braces balance, and ids are unique", () => {
+  const ids = new Set(SAMPLES.map((s) => s.id));
+  for (const tr of TRACKS)
+    for (const t of tr.texts) {
+      assert.ok(!ids.has(t.id), `duplicate id ${t.id}`);
+      ids.add(t.id);
+      assert.ok([1, 2, 3].includes(t.stage), `${t.id}: bad stage`);
+      const raw = t.lines.split("\n").map((l) => l.trim()).filter(Boolean);
+      assert.ok(raw.length >= 5, `${t.id} is short (${raw.length})`);
+      for (const l of raw) {
+        const en = l.split(" | ")[0];
+        assert.equal((en.match(/\{/g) ?? []).length, (en.match(/\}/g) ?? []).length, `${t.id}: braces in "${en}"`);
+        assert.ok(!/\{[^}]*\{/.test(en), `${t.id}: nested braces in "${en}"`);
+      }
+      for (const i of parseLines(t.lines)) {
+        assert.ok(i.zh && /[一-鿿]/.test(i.zh), `${t.id}: missing Chinese for "${i.en}"`);
+        assert.ok(!/[一-鿿{}|]/.test(i.en), `${t.id}: bad English side "${i.en}"`);
+        assert.ok(i.en.split(" ").length <= 30, `${t.id}: sentence too long "${i.en}"`);
+      }
+    }
+});
+
+test("reading every sentence exactly scores 5", () => {
+  const bad: string[] = [];
+  for (const tr of TRACKS)
+    for (const t of tr.texts)
+      for (const { en } of parseLines(t.lines)) {
+        // Recognisers return plain words without most punctuation.
+        const heard = en.replace(/[,;:](\s|$)/g, " ").replace(/[!?—]/g, " ").replace(/\.(\s|$)/g, "$1").replace(/["“”]/g, "");
+        const g = scoreAttempt(en, heard).grade;
+        if (g !== "5") bad.push(`${t.id}: ${en} → ${g}`);
+      }
+  assert.deepEqual(bad, []);
+});
+
+test("stage 1 lines are short chunks", () => {
+  for (const tr of TRACKS)
+    for (const t of tr.texts)
+      if (t.stage === 1 && tr.id !== "poems" && tr.id !== "sounds")
+        for (const { en } of parseLines(t.lines))
+          assert.ok(en.split(" ").length <= 10, `${t.id}: stage 1 line too long "${en}"`);
+});

@@ -228,6 +228,54 @@ public class OfflineSpeech {
         play(rec, MIC_RATE, done);
     }
 
+    private File savedDir() {
+        File d = new File(ctx.getFilesDir(), "recordings");
+        if (!d.exists()) d.mkdirs();
+        return d;
+    }
+
+    private static String safeName(String name) {
+        return name.replaceAll("[^A-Za-z0-9._-]", "_");
+    }
+
+    /** Keep the last recording as a 16 kHz mono WAV file under the given name. */
+    public void saveRecording(String name) throws Exception {
+        float[] rec = lastRecording;
+        if (rec == null || rec.length == 0) throw new IllegalStateException("还没有录音");
+        File f = new File(savedDir(), safeName(name) + ".wav");
+        int bytes = rec.length * 2;
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(44 + bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        b.put("RIFF".getBytes()).putInt(36 + bytes).put("WAVE".getBytes());
+        b.put("fmt ".getBytes()).putInt(16).putShort((short) 1).putShort((short) 1).putInt(MIC_RATE).putInt(MIC_RATE * 2).putShort((short) 2).putShort((short) 16);
+        b.put("data".getBytes()).putInt(bytes);
+        for (float v : rec) b.putShort((short) Math.max(-32768, Math.min(32767, Math.round(v * 32767))));
+        try (OutputStream out = new FileOutputStream(f)) {
+            out.write(b.array());
+        }
+    }
+
+    public void playSaved(String name, Result<Void> done) {
+        File f = new File(savedDir(), safeName(name) + ".wav");
+        if (!f.exists()) {
+            done.fail("找不到这段录音");
+            return;
+        }
+        try {
+            byte[] all = java.nio.file.Files.readAllBytes(f.toPath());
+            java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(all, 44, all.length - 44).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            float[] samples = new float[(all.length - 44) / 2];
+            for (int i = 0; i < samples.length; i++) samples[i] = b.getShort() / 32768f;
+            stopPlayback();
+            play(samples, MIC_RATE, done);
+        } catch (Exception e) {
+            done.fail("录音读取失败：" + e.getMessage());
+        }
+    }
+
+    public void deleteSaved(String name) {
+        new File(savedDir(), safeName(name) + ".wav").delete();
+    }
+
     public boolean hasRecording() {
         return lastRecording != null && lastRecording.length > 0;
     }
@@ -290,10 +338,21 @@ public class OfflineSpeech {
 
     /**
      * Record until the speaker stops (about 1.8 s of silence after speech), the user taps
-     * stop, or 20 s pass; then recognise. Resolves with "" when no speech was heard.
+     * stop, or maxSeconds pass (20 s by default); then recognise. Resolves with "" when no
+     * speech was heard.
      */
-    @SuppressLint("MissingPermission")
     public void listen(Listener events, Result<String> done) {
+        listen(events, 20, done);
+    }
+
+    /** Seconds of speech in the last recording (from first sound to the end). */
+    public double lastDuration() {
+        float[] r = lastRecording;
+        return r == null ? 0 : r.length / (double) MIC_RATE;
+    }
+
+    @SuppressLint("MissingPermission")
+    public void listen(Listener events, int maxSeconds, Result<String> done) {
         if (recording) {
             done.fail("正在录音");
             return;
@@ -323,7 +382,7 @@ public class OfflineSpeech {
                 rec.startRecording();
                 events.onState("ready");
 
-                float[] all = new float[MIC_RATE * 22];
+                float[] all = new float[MIC_RATE * (Math.max(5, Math.min(120, maxSeconds)) + 2)];
                 int n = 0;
                 float[] buf = new float[frame];
                 double floor = 0;

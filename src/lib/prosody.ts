@@ -1,0 +1,95 @@
+/**
+ * Rule-based reading marks, the way pronunciation teachers mark a script:
+ *  - weak: function words said lightly and quickly (a, the, to, can, was, …)
+ *  - focus: the last content word of each thought group carries the main stress
+ *  - link: a word ending in a consonant sound runs into a next word starting with a vowel
+ *  - pause: a short pause after the word (punctuation, or before a linking word in a long group)
+ * These are guides for shadowing, not a phonetic analysis.
+ */
+
+const WEAK = new Set(
+  (
+    "a an the and but or nor of to for from at in on by with as than that " +
+    "can could would should will shall must may might " +
+    "have has had do does did am is are was were be been being " +
+    "i you he she it we they me him her us them my your his its our their " +
+    "some any there just so"
+  ).split(" "),
+);
+
+/** Words that start a new thought group, so a pause before them sounds natural. */
+const GROUP_START = new Set("and but because so which who when if while although though or that where".split(" "));
+
+/** Vowel-letter words that actually start with a consonant sound, and silent-h words. */
+const CONSONANT_START = /^(uni|use|usu|uti|eu|one|once|euro)/;
+const SILENT_H = /^(hour|honest|honou?r|heir)/;
+
+export interface Mark {
+  weak: boolean;
+  focus: boolean;
+  /** Link this word to the next one. */
+  link: boolean;
+  /** Pause after this word. */
+  pause: boolean;
+}
+
+function bare(word: string): string {
+  return word.toLowerCase().replace(/[’]/g, "'").replace(/^[^a-z0-9']+|[^a-z0-9']+$/g, "");
+}
+
+const VOWEL_E = new Set("the he she we me be ye".split(" "));
+
+function endsWithConsonantSound(w: string): boolean {
+  if (!w || /\d$/.test(w) || VOWEL_E.has(w)) return false;
+  if (/(ay|ey|oy|ow|ew|aw|igh)$/.test(w)) return false;
+  if (/[^aeiou]e$/.test(w) && w.length > 2) return true; // "time", "like": silent e after a consonant
+  return /[bcdfgjklmnpqrstvxz]$/.test(w);
+}
+
+function startsWithVowelSound(w: string): boolean {
+  if (!w) return false;
+  if (SILENT_H.test(w)) return true;
+  if (CONSONANT_START.test(w)) return false;
+  return /^[aeiou]/.test(w);
+}
+
+export function annotate(display: string[]): Mark[] {
+  const n = display.length;
+  const marks: Mark[] = display.map(() => ({ weak: false, focus: false, link: false, pause: false }));
+  const words = display.map(bare);
+  // Function words are weak, except at the very end of a group ("Who are you looking for?").
+  words.forEach((w, i) => {
+    marks[i].weak = WEAK.has(w) && !/[,.!?;:]$/.test(display[i]);
+  });
+  // Pauses: punctuation, or before a group-starting word after 5+ words without a pause.
+  let since = 0;
+  for (let i = 0; i < n; i++) {
+    since++;
+    if (/[,;:—–]$/.test(display[i]) || (/[.!?]["”']?$/.test(display[i]) && i < n - 1)) {
+      marks[i].pause = true;
+      since = 0;
+    } else if (i + 1 < n && GROUP_START.has(words[i + 1]) && since >= 5) {
+      marks[i].pause = true;
+      since = 0;
+    }
+  }
+  // Focus: the last strong word of each thought group.
+  let start = 0;
+  for (let i = 0; i < n; i++) {
+    if (marks[i].pause || i === n - 1) {
+      for (let j = i; j >= start; j--) {
+        if (!marks[j].weak && words[j]) {
+          marks[j].focus = true;
+          break;
+        }
+      }
+      start = i + 1;
+    }
+  }
+  // Linking: consonant sound + vowel sound with no punctuation or pause between.
+  for (let i = 0; i + 1 < n; i++) {
+    if (marks[i].pause || /[^a-z0-9']$/i.test(display[i])) continue;
+    if (endsWithConsonantSound(words[i]) && startsWithVowelSound(words[i + 1])) marks[i].link = true;
+  }
+  return marks;
+}

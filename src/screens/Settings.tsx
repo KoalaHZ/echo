@@ -109,6 +109,7 @@ export default function SettingsScreen({ store }: { store: Store }) {
           value={s.rate}
           onChange={(e) => set("rate", Number(e.target.value))}
         />
+        <p className="note">1.00 = 正常语速（默认）。需要时在跟读页点「慢速」或「稍快」。</p>
         <button className="btn ghost" onClick={() => speak("This is how fast I will read each sentence.", s.accent, s.rate).catch(() => null)}>
           试听
         </button>
@@ -116,7 +117,13 @@ export default function SettingsScreen({ store }: { store: Store }) {
 
       <section className="group">
         <Toggle label="切换句子时自动朗读" on={s.autoPlay} set={(v) => set("autoPlay", v)} />
-        <Toggle label="显示中文翻译" hint="句库的句子带翻译和关键词" on={s.showZh} set={(v) => set("showZh", v)} />
+        <Toggle label="显示中文翻译" hint="内置文本和句库都带翻译" on={s.showZh} set={(v) => set("showZh", v)} />
+        <Toggle
+          label="显示朗读标记"
+          hint="粗体 = 重读，浅色 = 轻读，‿ = 连读，| = 停顿（按规则自动标出，供参考）"
+          on={s.marks}
+          set={(v) => set("marks", v)}
+        />
         <Toggle label="长句拆成短句练" hint="超过 14 个词的句子在逗号处拆开" on={s.splitLong} set={(v) => set("splitLong", v)} />
         {s.engine === "system" && (
         <Toggle

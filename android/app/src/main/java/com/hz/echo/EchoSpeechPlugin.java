@@ -272,6 +272,45 @@ public class EchoSpeechPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void saveRecording(PluginCall call) {
+        try {
+            if (offline == null) throw new IllegalStateException("没有录音");
+            offline.saveRecording(call.getString("name", "recording"));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(e.getMessage() != null ? e.getMessage() : "保存失败", "SAVE");
+        }
+    }
+
+    @PluginMethod
+    public void playSaved(PluginCall call) {
+        if (offline == null) {
+            call.reject("没有录音", "NO_RECORDING");
+            return;
+        }
+        offline.playSaved(
+            call.getString("name", ""),
+            new OfflineSpeech.Result<Void>() {
+                @Override
+                public void ok(Void v) {
+                    call.resolve();
+                }
+
+                @Override
+                public void fail(String message) {
+                    call.reject(message, "NO_RECORDING");
+                }
+            }
+        );
+    }
+
+    @PluginMethod
+    public void deleteSaved(PluginCall call) {
+        if (offline != null) offline.deleteSaved(call.getString("name", ""));
+        call.resolve();
+    }
+
+    @PluginMethod
     public void stopSpeaking(PluginCall call) {
         if (offline != null) offline.stopPlayback();
         if (tts != null) tts.stop();
@@ -352,6 +391,7 @@ public class EchoSpeechPlugin extends Plugin {
 
     private void listenBuiltin(PluginCall call) {
         String lang = call.getString("lang", "en-US");
+        int maxSeconds = call.getInt("maxSeconds", 20);
         offline.listen(
             new OfflineSpeech.Listener() {
                 @Override
@@ -366,6 +406,7 @@ public class EchoSpeechPlugin extends Plugin {
                     notifyListeners("level", o);
                 }
             },
+            maxSeconds,
             new OfflineSpeech.Result<String>() {
                 @Override
                 public void ok(String text) {
@@ -377,6 +418,7 @@ public class EchoSpeechPlugin extends Plugin {
                     r.put("route", "builtin");
                     r.put("lang", lang);
                     r.put("recording", true);
+                    r.put("duration", offline.lastDuration());
                     call.resolve(r);
                 }
 

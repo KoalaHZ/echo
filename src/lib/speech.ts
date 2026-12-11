@@ -35,12 +35,16 @@ export interface Diagnosis {
 
 interface EchoSpeechPlugin {
   available(): Promise<{ available: boolean }>;
-  listen(o: { lang: string; preferOffline: boolean; prompt?: string; engine?: Engine }): Promise<{
+  listen(o: { lang: string; preferOffline: boolean; prompt?: string; engine?: Engine; maxSeconds?: number }): Promise<{
     matches: string[];
     confidence: number[];
     route: string;
     lang: string;
+    duration?: number;
   }>;
+  saveRecording(o: { name: string }): Promise<void>;
+  playSaved(o: { name: string }): Promise<void>;
+  deleteSaved(o: { name: string }): Promise<void>;
   stop(): Promise<void>;
   cancel(): Promise<void>;
   speak(o: { text: string; lang: string; rate: number; engine?: Engine }): Promise<{ engine: string; lang: string }>;
@@ -107,7 +111,7 @@ export class ListenError extends Error {
 
 let webActive: WebRecognition | null = null;
 /** Which recognition route and accent actually worked last time (for the UI to explain fallbacks). */
-export let lastRoute: { route: string; lang: string } | null = null;
+export let lastRoute: { route: string; lang: string; duration?: number } | null = null;
 
 /** Listen once and return the best transcript ("" if nothing was heard). */
 export async function listen(
@@ -115,6 +119,7 @@ export async function listen(
   preferOffline: boolean,
   h: ListenHandlers = {},
   prompt?: string,
+  maxSeconds = 20,
 ): Promise<string> {
   if (isNative) {
     const subs = await Promise.all([
@@ -123,8 +128,8 @@ export async function listen(
       EchoSpeech.addListener("state", (d) => h.onState?.(d.state)),
     ]);
     try {
-      const r = await EchoSpeech.listen({ lang, preferOffline, prompt, engine });
-      lastRoute = { route: r.route, lang: r.lang };
+      const r = await EchoSpeech.listen({ lang, preferOffline, prompt, engine, maxSeconds });
+      lastRoute = { route: r.route, lang: r.lang, duration: r.duration };
       return r.matches[0] ?? "";
     } catch (e) {
       const err = e as { message?: string; code?: string };
@@ -140,7 +145,7 @@ export async function listen(
     rec.lang = lang;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
-    rec.continuous = false;
+    rec.continuous = maxSeconds > 25;
     let final = "";
     let failed = false;
     h.onState?.("ready");
@@ -246,4 +251,24 @@ export async function diagnose(): Promise<Diagnosis | null> {
 /** Forget the remembered recognition route, so the next attempt searches again. */
 export async function resetRoute(): Promise<void> {
   if (isNative) await EchoSpeech.resetRoute().catch(() => null);
+}
+
+/** Keep the last recording (built-in engine only) under a name, to listen to it again later. */
+export async function saveRecording(name: string): Promise<void> {
+  if (!isNative) throw new Error("电脑预览里不能保存录音");
+  await EchoSpeech.saveRecording({ name });
+}
+
+export async function playSaved(name: string): Promise<void> {
+  await stopSpeaking();
+  if (!isNative) return;
+  try {
+    await EchoSpeech.playSaved({ name });
+  } catch (e) {
+    throw new Error((e as { message?: string }).message || "播放失败");
+  }
+}
+
+export async function deleteSaved(name: string): Promise<void> {
+  if (isNative) await EchoSpeech.deleteSaved({ name }).catch(() => null);
 }

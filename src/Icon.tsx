@@ -16,6 +16,11 @@ const PATHS = {
   speaker: "M4 10v4h4l5 4V6L8 10H4Z M16 9a4 4 0 0 1 0 6 M18.5 6.5a7.5 7.5 0 0 1 0 11",
   check: "M5 12l5 5L20 7",
   close: "M6 6l12 12 M18 6L6 18",
+  auto: "M17 2l4 4-4 4 M3 11V9a3 3 0 0 1 3-3h15 M7 22l-4-4 4-4 M21 13v2a3 3 0 0 1-3 3H3",
+  headphones: "M3 18v-6a9 9 0 0 1 18 0v6 M21 19a2 2 0 0 1-2 2h-1v-6h3v4Z M3 19a2 2 0 0 0 2 2h1v-6H3v4Z",
+  fast: "M5 6l6 6-6 6 M13 6l6 6-6 6",
+  record: "M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12Z",
+  lines: "M4 6h16 M4 12h16 M4 18h10",
 } as const;
 
 export function Icon({ name, size = 22 }: { name: keyof typeof PATHS; size?: number }) {

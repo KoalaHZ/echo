@@ -1,10 +1,22 @@
 import { useEffect, useState } from "react";
 import type { Tab } from "../App";
 import { Icon } from "../Icon";
-import { newId, sentencesOf, type PracticeText, type useData } from "../lib/store";
+import {
+  DAY,
+  dueMistakes,
+  dueReviews,
+  MISTAKES_TEXT_ID,
+  newId,
+  sentencesOf,
+  WORDS_TEXT_ID,
+  type PracticeText,
+  type useData,
+} from "../lib/store";
 import { ALL, loadBankIndex, type BankIndex, type BankTopic } from "../lib/bank";
 import { bankTextId, bankTitle, openBank } from "../lib/bankActions";
-import { PACKS, PACK_OF } from "../packs";
+import { stageName, TRACKS, WEEKLY_TEXT_ID } from "../content";
+import type { Stage, Track } from "../content/types";
+import { deleteSaved, playSaved } from "../lib/speech";
 import { splitSentences } from "../lib/text";
 
 type Store = ReturnType<typeof useData>;
@@ -18,6 +30,8 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
   const [openTopic, setOpenTopic] = useState<BankTopic | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [playingReading, setPlayingReading] = useState<string | null>(null);
+  const [readingError, setReadingError] = useState("");
 
   useEffect(() => {
     loadBankIndex().then(setBank, (e) => setBankError(String(e?.message ?? e)));
@@ -38,6 +52,26 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
 
   function choose(id: string) {
     update((d) => ({ ...d, currentId: id }));
+    go("practice");
+  }
+
+  function openMistakes() {
+    update((d) => {
+      const due = dueMistakes(d);
+      const list = due.length ? due : Object.values(d.mistakes).sort((a, b) => a.due - b.due);
+      const items = list.slice(0, 20).map((m) => ({ en: m.en, zh: m.zh, chunks: m.chunks, ref: m.key }));
+      const t: PracticeText = {
+        id: MISTAKES_TEXT_ID,
+        title: due.length ? `错句本 · 今天复习 ${items.length} 句` : "错句本 · 提前练习",
+        body: items.map((i) => i.en).join("\n"),
+        items,
+        pos: 0,
+        best: {},
+        updated: Date.now(),
+      };
+      const exists = d.texts.some((x) => x.id === MISTAKES_TEXT_ID);
+      return { ...d, currentId: MISTAKES_TEXT_ID, texts: exists ? d.texts.map((x) => (x.id === MISTAKES_TEXT_ID ? t : x)) : [t, ...d.texts] };
+    });
     go("practice");
   }
 
@@ -68,10 +102,24 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
       />
     );
 
+  const now = Date.now();
+  const progressOf = (t: PracticeText) => {
+    const n = sentencesOf(t, data.settings.splitLong).length;
+    return { n, done: Object.keys(t.best).filter((k) => Number(k) < n).length };
+  };
+
+  const reviewBadge = (t: PracticeText) => {
+    if (!t.review) return null;
+    if (t.review.step > 3) return <i className="badge done">已复习 3 次</i>;
+    if (t.review.due <= now) return <i className="badge due">今天复习</i>;
+    const days = Math.max(1, Math.ceil((t.review.due - now) / DAY));
+    return <i className="badge">{days} 天后复习</i>;
+  };
+
   const renderText = (t: PracticeText) => {
     const list = sentencesOf(t, data.settings.splitLong);
-    const n = list.length;
-    const done = Object.keys(t.best).filter((k) => Number(k) < n).length;
+    const { n, done } = progressOf(t);
+    const own = !t.builtin;
     return (
       <li key={t.id} className={t.id === data.currentId ? "cur" : ""}>
         <button className="text-main" onClick={() => choose(t.id)}>
@@ -79,73 +127,114 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
           <span className="preview">{list[Math.min(t.pos, n - 1)] ?? ""}</span>
           <span className="sub">
             {n} 句 · 已练 {done}
+            {reviewBadge(t)}
           </span>
           <span className="bar">
             <i style={{ width: `${n ? (done / n) * 100 : 0}%` }} />
           </span>
         </button>
-        <div className="text-actions">
-          <button className="icon-btn" onClick={() => setEditing(t)} aria-label="编辑">
-            <Icon name="edit" size={18} />
-          </button>
-          {confirmDelete === t.id ? (
-            <button
-              className="icon-btn danger"
-              onClick={() => {
-                update((d) => {
-                  const texts = d.texts.filter((x) => x.id !== t.id);
-                  return { ...d, texts, currentId: d.currentId === t.id ? (texts[0]?.id ?? "") : d.currentId };
-                });
-                setConfirmDelete(null);
-              }}
-            >
-              确认删除
+        {own && (
+          <div className="text-actions">
+            <button className="icon-btn" onClick={() => setEditing(t)} aria-label="编辑">
+              <Icon name="edit" size={18} />
             </button>
-          ) : (
-            <button className="icon-btn" onClick={() => setConfirmDelete(t.id)} aria-label="删除">
-              <Icon name="trash" size={18} />
-            </button>
-          )}
-        </div>
+            {confirmDelete === t.id ? (
+              <button
+                className="icon-btn danger"
+                onClick={() => {
+                  update((d) => {
+                    const texts = d.texts.filter((x) => x.id !== t.id);
+                    return { ...d, texts, currentId: d.currentId === t.id ? (texts[0]?.id ?? "") : d.currentId };
+                  });
+                  setConfirmDelete(null);
+                }}
+              >
+                确认删除
+              </button>
+            ) : (
+              <button className="icon-btn" onClick={() => setConfirmDelete(t.id)} aria-label="删除">
+                <Icon name="trash" size={18} />
+              </button>
+            )}
+          </div>
+        )}
       </li>
     );
   };
 
-  const groups = [
-    ...PACKS.map((p) => ({ id: p.id, name: p.name, desc: p.desc, texts: data.texts.filter((t) => PACK_OF[t.id] === p.id) })),
-    {
-      id: "mine",
-      name: "我的文本",
-      desc: "你粘贴的课文、新闻、台词、雅思答案",
-      texts: data.texts.filter((t) => !t.builtin && !t.bank),
-    },
-    {
-      id: "basic",
-      name: "基础练习",
-      desc: "日常、会议、旅行、雅思、难点发音",
-      texts: data.texts.filter((t) => t.builtin && !t.bank && !PACK_OF[t.id]),
-    },
-  ];
-  const isOpen = (g: (typeof groups)[number]) => open[g.id] ?? g.texts.some((t) => t.id === data.currentId);
+  const byId = new Map(data.texts.map((t) => [t.id, t]));
+  const trackTexts = (tr: Track) => tr.texts.map((c) => byId.get(c.id)).filter((t): t is PracticeText => !!t);
+  const special = new Set([WORDS_TEXT_ID, MISTAKES_TEXT_ID]);
+  const mine = data.texts.filter((t) => !t.builtin && !t.bank && !special.has(t.id));
+  const basics = data.texts.filter((t) => t.builtin && !t.track);
 
-  const groupView = (g: (typeof groups)[number]) => (
-    <section key={g.id} className="group-block">
-      <button className={`group-head${isOpen(g) ? " open" : ""}`} onClick={() => setOpen({ ...open, [g.id]: !isOpen(g) })}>
-        <span>
-          <b>{g.name}</b>
-          <small>{g.desc}</small>
-        </span>
-        <em>{g.texts.length} 篇</em>
-        <Icon name="next" size={18} />
-      </button>
-      {isOpen(g) &&
-        (g.texts.length ? (
-          <ul className="texts">{g.texts.map(renderText)}</ul>
-        ) : (
-          <p className="lead">还没有。点右上角"粘贴新文本"添加。</p>
-        ))}
+  const isOpen = (id: string, texts: PracticeText[]) => open[id] ?? texts.some((t) => t.id === data.currentId);
+  const head = (id: string, name: string, desc: string, count: number, texts: PracticeText[]) => (
+    <button className={`group-head${isOpen(id, texts) ? " open" : ""}`} onClick={() => setOpen({ ...open, [id]: !isOpen(id, texts) })}>
+      <span>
+        <b>{name}</b>
+        <small>{desc}</small>
+      </span>
+      <em>{count} 篇</em>
+      <Icon name="next" size={18} />
+    </button>
+  );
+
+  const trackView = (tr: Track) => {
+    const texts = trackTexts(tr);
+    const finished = texts.filter((t) => {
+      const p = progressOf(t);
+      return p.n > 0 && p.done >= p.n;
+    }).length;
+    return (
+      <section key={tr.id} className="group-block">
+        {head(tr.id, tr.name, `${tr.desc}${finished ? ` · 已练完 ${finished}` : ""}`, texts.length, texts)}
+        {isOpen(tr.id, texts) &&
+          (tr.staged === false ? (
+            <ul className="texts">{texts.map(renderText)}</ul>
+          ) : (
+            ([1, 2, 3] as Stage[]).map((st) => {
+              const list = texts.filter((t) => t.stage === st);
+              if (!list.length) return null;
+              return (
+                <div key={st}>
+                  <h3 className="stage-head">
+                    <span>{stageName(tr, st)}</span>
+                    <span>{list.length} 篇</span>
+                  </h3>
+                  <ul className="texts">{list.map(renderText)}</ul>
+                </div>
+              );
+            })
+          ))}
+      </section>
+    );
+  };
+
+  const groupView = (id: string, name: string, desc: string, texts: PracticeText[]) => (
+    <section key={id} className="group-block">
+      {head(id, name, desc, texts.length, texts)}
+      {isOpen(id, texts) &&
+        (texts.length ? <ul className="texts">{texts.map(renderText)}</ul> : <p className="lead">还没有。点右上角"粘贴新文本"添加。</p>)}
     </section>
   );
+
+  // Today: mistakes due, texts due for review, where to continue, the weekly recording.
+  const due = dueMistakes(data);
+  const mistakeCount = Object.keys(data.mistakes).length;
+  const reviews = dueReviews(data).slice(0, 3);
+  const nextUp = (["work", "life", "fluency"] as const)
+    .map((id) => {
+      const tr = TRACKS.find((x) => x.id === id)!;
+      const t = trackTexts(tr).find((x) => {
+        const p = progressOf(x);
+        return p.done < p.n;
+      });
+      return t ? { tr, t } : null;
+    })
+    .filter((x): x is { tr: Track; t: PracticeText } => !!x);
+  const weeklyDone = data.readings.some((r) => r.textId === WEEKLY_TEXT_ID && now - r.date < 7 * DAY);
+  const readings = data.readings.filter((r) => r.saved).slice().reverse();
 
   return (
     <div className="list-screen">
@@ -155,15 +244,60 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
           <Icon name="plus" size={18} /> 粘贴新文本
         </button>
       </header>
-      <p className="lead">
-        <b>点一篇开始跟读。</b>场景包每句都带中文。
-      </p>
-      {groups.slice(0, PACKS.length + 1).map(groupView)}
+
+      <section className="card today">
+        <h2>今天练什么</h2>
+        {mistakeCount > 0 && (
+          <button className="today-row" onClick={openMistakes}>
+            <span>
+              <b>错句本</b>
+              <small>{due.length ? "低于 3 分的句子，隔 1、3、7 天复习" : `共 ${mistakeCount} 句，明天起按时提醒`}</small>
+            </span>
+            <em className={due.length ? "" : "ok"}>{due.length ? `${due.length} 句待复习` : "今天已清"}</em>
+          </button>
+        )}
+        {reviews.map((t) => (
+          <button key={t.id} className="today-row" onClick={() => choose(t.id)}>
+            <span>
+              <b>{t.title}</b>
+              <small>第 {t.review!.step} 次复习：先整篇连播，再快速过一遍</small>
+            </span>
+            <em>复习</em>
+          </button>
+        ))}
+        {nextUp.map(({ tr, t }) => {
+          const p = progressOf(t);
+          return (
+            <button key={t.id} className="today-row" onClick={() => choose(t.id)}>
+              <span>
+                <b>{t.title}</b>
+                <small>
+                  {tr.name} · {stageName(tr, t.stage!)} · {p.done ? `已练 ${p.done}/${p.n}` : `${p.n} 句`}
+                </small>
+              </span>
+              <em className="ok">{p.done ? "继续" : "新"}</em>
+            </button>
+          );
+        })}
+        {!weeklyDone && (
+          <button className="today-row" onClick={() => choose(WEEKLY_TEXT_ID)}>
+            <span>
+              <b>每周录音</b>
+              <small>这周还没录：打开后点「整篇连读」</small>
+            </span>
+            <em>本周</em>
+          </button>
+        )}
+        <p className="note">建议每天：新内容 15 分钟（先整篇连播听熟，再逐句跟读到 4 分）+ 复习 10 分钟 + 错句本 5 分钟。</p>
+      </section>
+
+      {TRACKS.map(trackView)}
+      {groupView("mine", "我的文本", "你粘贴的课文、新闻、台词、雅思答案", mine)}
 
       <h2 className="section">
         雅思句库 <span>{bank ? `${bank.topics.reduce((a, t) => a + t.count, 0).toLocaleString()} 句 · 带中文` : ""}</span>
       </h2>
-      <p className="lead">选主题和难度，每次 10 句，练完换下一组，不重复。</p>
+      <p className="lead">选主题和难度，每次 10 句，练完换下一组，不重复。适合扩词汇。</p>
       {bankError && <p className="error">{bankError}</p>}
       {bank && (
         <div className="topics">
@@ -206,8 +340,52 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
         </div>
       )}
 
+      <h2 className="section">
+        每周录音 <span>{readings.length ? `${readings.length} 段` : ""}</span>
+      </h2>
+      <p className="lead">在「流利连贯 · 每周录音」里用「整篇连读」录，自动保存在手机里。隔几周回听一次。</p>
+      {readingError && <p className="error">{readingError}</p>}
+      {readings.length > 0 && (
+        <ul className="readings">
+          {readings.slice(0, 20).map((r) => (
+            <li key={r.id}>
+              <span>
+                {new Date(r.date).toLocaleDateString()} · {r.grade} 分{r.wpm ? ` · ${r.wpm} 词/分钟` : ""}
+                <small>{r.title}</small>
+              </span>
+              <button
+                className={`icon-btn${playingReading === r.id ? " on" : ""}`}
+                aria-label="播放"
+                onClick={async () => {
+                  setReadingError("");
+                  setPlayingReading(r.id);
+                  try {
+                    await playSaved(r.id);
+                  } catch (e) {
+                    setReadingError(e instanceof Error ? e.message : String(e));
+                  }
+                  setPlayingReading(null);
+                }}
+              >
+                <Icon name="play" size={18} />
+              </button>
+              <button
+                className="icon-btn"
+                aria-label="删除"
+                onClick={() => {
+                  deleteSaved(r.id);
+                  update((d) => ({ ...d, readings: d.readings.filter((x) => x.id !== r.id) }));
+                }}
+              >
+                <Icon name="trash" size={18} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
       <div className="spacer" />
-      {groupView(groups[groups.length - 1])}
+      {groupView("basic", "基础练习", "日常、会议、旅行、雅思、难点发音（无中文）", basics)}
     </div>
   );
 }
