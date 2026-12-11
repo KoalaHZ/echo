@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { App as NativeApp } from "@capacitor/app";
-import { isNative, setEngine } from "./lib/speech";
+import { isNative, setEngine, setModelVoices } from "./lib/speech";
 import { useData } from "./lib/store";
 import Practice from "./screens/Practice";
 import Texts from "./screens/Texts";
@@ -21,6 +21,7 @@ export default function App() {
   const store = useData();
   const [tab, setTab] = useState<Tab>("practice");
   setEngine(store.data.settings.engine);
+  setModelVoices(store.data.settings.modelVoice);
   const tabRef = useRef(tab);
   tabRef.current = tab;
 

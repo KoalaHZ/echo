@@ -5,6 +5,14 @@
  */
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { speakable } from "./text";
+import { hasModelVoice, loadModelVoices, playModelVoice, preloadModelVoice, stopModelVoice } from "./modelVoice";
+
+/** Use the pre-recorded natural voices for built-in sentences when they exist. */
+let modelVoices = true;
+export function setModelVoices(on: boolean) {
+  modelVoices = on;
+  if (on) loadModelVoices();
+}
 
 export type Accent = "en-US" | "en-GB";
 /** "builtin" = engines bundled in the APK (offline, any phone); "system" = the phone's own. */
@@ -188,6 +196,7 @@ export async function cancelListening(): Promise<void> {
  */
 export async function speak(text: string, lang: Accent, rate: number): Promise<string> {
   await stopSpeaking();
+  if (modelVoices && (await playModelVoice(text, lang, rate))) return lang;
   if (isNative) {
     try {
       return (await EchoSpeech.speak({ text: speakable(text), lang, rate, engine })).lang;
@@ -210,6 +219,7 @@ export async function speak(text: string, lang: Accent, rate: number): Promise<s
 
 /** Prepare a sentence's audio in the background (built-in engine), so it plays instantly later. */
 export function prefetch(text: string, lang: Accent, rate: number): void {
+  if (modelVoices && hasModelVoice(text, lang)) return preloadModelVoice(text, lang);
   if (isNative && engine === "builtin") EchoSpeech.prefetch({ text: speakable(text), lang, rate, engine }).catch(() => null);
 }
 
@@ -224,6 +234,7 @@ export async function playMyRecording(): Promise<void> {
 }
 
 export async function stopSpeaking(): Promise<void> {
+  stopModelVoice();
   if (isNative) await EchoSpeech.stopSpeaking().catch(() => null);
   else if ("speechSynthesis" in window) speechSynthesis.cancel();
 }

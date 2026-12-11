@@ -119,6 +119,12 @@ export default function SettingsScreen({ store }: { store: Store }) {
         <Toggle label="切换句子时自动朗读" on={s.autoPlay} set={(v) => set("autoPlay", v)} />
         <Toggle label="显示中文翻译" hint="内置文本和句库都带翻译" on={s.showZh} set={(v) => set("showZh", v)} />
         <Toggle
+          label="内置文本用自然人声示范"
+          hint="预先录好的 Kokoro 人声（美音 Heart / 英音 Emma），比手机合成更自然；关掉则用内置 Piper 声音"
+          on={s.modelVoice}
+          set={(v) => set("modelVoice", v)}
+        />
+        <Toggle
           label="显示朗读标记"
           hint="粗体 = 重读，浅色 = 轻读，‿ = 连读，| = 停顿（按规则自动标出，供参考）"
           on={s.marks}

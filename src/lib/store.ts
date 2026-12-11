@@ -17,6 +17,8 @@ export interface Settings {
   engine: Engine;
   /** Show stress, weak forms, linking and pauses on the sentence. */
   marks: boolean;
+  /** Built-in sentences use the pre-recorded natural voices (Kokoro) when available. */
+  modelVoice: boolean;
 }
 
 export interface PracticeText {
@@ -113,6 +115,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showZh: true,
   engine: "builtin",
   marks: true,
+  modelVoice: true,
 };
 
 /** Every built-in text: the content tracks first, then the original small samples. */

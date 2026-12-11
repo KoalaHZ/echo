@@ -20,7 +20,7 @@ jobs:
   apk:
     name: Build and publish APK
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 150 # the first run records the model voices (about an hour); later runs reuse them
     env:
       APP_VERSION_CODE: ${{ github.run_number }}
       APP_VERSION_NAME: 1.0.${{ github.run_number }}
@@ -45,6 +45,38 @@ jobs:
 
       - name: Run unit tests
         run: npm test
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Model voices for built-in sentences (Kokoro, cached in the voice-cache release)
+        id: voices
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --import tsx scripts/list_sentences.ts > /tmp/sentences.json
+          mkdir -p voice-cache
+          if gh release download voice-cache -p voices.tar -D /tmp 2>/dev/null; then tar xf /tmp/voices.tar -C voice-cache; fi
+          missing=$(python3 scripts/render_voices.py --missing /tmp/sentences.json voice-cache)
+          echo "Missing clips: $missing"
+          if [ "$missing" -gt 0 ]; then
+            pip install --quiet sherpa-onnx==1.13.8 soundfile
+            curl -fsSL --retry 3 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2 | tar xj -C /tmp
+          fi
+          python3 scripts/render_voices.py /tmp/sentences.json voice-cache public/voice /tmp/kokoro-int8-multi-lang-v1_0
+          du -sh public/voice
+
+      - name: Save model voices for later builds
+        if: steps.voices.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar cf /tmp/voices.tar -C voice-cache .
+          gh release view voice-cache >/dev/null 2>&1 || gh release create voice-cache --prerelease --latest=false \
+            --title "Model voice cache" --notes "构建用的示范朗读缓存（Kokoro），不是安装包。"
+          gh release upload voice-cache /tmp/voices.tar --clobber
 
       - name: Build web app
         run: npm run build
