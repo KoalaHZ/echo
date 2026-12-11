@@ -11,7 +11,8 @@
   - `packs.ts`：场景包（职场沟通 7 篇 / 新加坡生活 6 篇 / 亲子英语 10 篇，共 187 句，每行 "English | 中文"，原创；儿歌为 1900 年前的传统儿歌）。测试 `packs.test.ts` 保证每句有中文、原样朗读得 5 分
   - `samples.ts`：基础练习文本（原创，无中文）
   - `lib/bank.ts` + `lib/bankActions.ts`：雅思句库，14,589 句带中文翻译，19 个主题 × A1–C2；每次 10 句，游标存在 `data.bankCursor`，不重复。数据在 `public/bank/`，由 `scripts/build_bank.py <word-atlas 目录>` 从词光数据生成（CC BY 4.0，需保留署名，设置页"关于"里有）
-  - `screens/`：跟读 / 文本 / 易错词 / 设置
+  - `lib/dict.ts` + `WordSheet.tsx`：点句子里的词弹出音标和中文释义。离线词典 `public/dict.json`（6 万词 + 3 万词形，约 5 MB），由 `scripts/build_dict.py <ECDICT 目录>` 从 ECDICT（MIT）生成；查不到时联网查 dictionaryapi.dev（英文释义）。卡片里可"加入易错词"（`WeakWord.star`）
+  - `screens/`：跟读 / 文本 / 易错词 / 设置。跟读页底部的按钮栏是 sticky（`.dock`），长句自动缩小字号
 - 安卓外壳：Capacitor 9，`capacitor.config.json`（appId `com.hz.echo`），`android/`
   - 自写插件 `EchoSpeechPlugin.java`（在 `MainActivity` 里 registerPlugin）：每次调用带 `engine`
     - `builtin`（默认）→ `OfflineSpeech.java`：APK 内置 sherpa-onnx 1.13.8（**不要升到 2.x**：2.x 去掉了 espeak 前端，Piper/Kokoro 会跳过词典外的词和数字）。识别 NVIDIA Parakeet TDT 0.6B v2 int8（transducer；2026-12 实测合成语音错误率 1.8%，原 Moonshine tiny 8.5%；自己用 AudioRecord 录 16 kHz，能量阈值判断说完，停顿 1.8 秒结束），朗读 Piper en_US-lessac / en_GB-alba int8，espeak-ng-data 首次运行复制到 filesDir。可回放自己的录音（playRecording），朗读有缓存和 prefetch

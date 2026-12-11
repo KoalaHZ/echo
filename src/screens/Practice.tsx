@@ -16,6 +16,9 @@ import {
 } from "../lib/speech";
 import { gradeValue, sentencesOf, today, type useData } from "../lib/store";
 import { words } from "../lib/text";
+import { wordKey as keyOf } from "../lib/score";
+import { preloadDict } from "../lib/dict";
+import WordSheet from "../WordSheet";
 import { openBank } from "../lib/bankActions";
 
 type Store = ReturnType<typeof useData>;
@@ -41,9 +44,12 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   const [playing, setPlaying] = useState<"normal" | "slow" | null>(null);
   const [notice, setNotice] = useState("");
   const [hasRecording, setHasRecording] = useState(false);
+  const [sheet, setSheet] = useState<{ text: string; heard?: string } | null>(null);
   const [replaying, setReplaying] = useState<"me" | null>(null);
   const mode = listenMode();
   const first = useRef(true);
+
+  useEffect(() => preloadDict(), []);
 
   // Prepare this sentence and the next one with the built-in voice, so playback starts at once.
   useEffect(() => {
@@ -57,6 +63,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   // New sentence: clear the last result and, if enabled, read it aloud.
   useEffect(() => {
     setHasRecording(false);
+    setSheet(null);
     setPhase("idle");
     setScore(null);
     setPartial("");
@@ -219,12 +226,16 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       </div>
 
       <section className="card sentence-card">
-        <p className="sentence">
+        <p className={`sentence${display.length > 22 ? " xlong" : display.length > 14 ? " long" : ""}`}>
           {display.map((w, i) => (
             <button
               key={i}
               className={`w ${w.status}`}
-              onClick={() => say(w.text.replace(/^[^\w']+|[^\w']+$/g, ""), Math.max(0.5, settings.rate * 0.8))}
+              onClick={() => {
+                if (phase === "listening") return;
+                setSheet({ text: w.text, heard: w.heard });
+                say(w.text.replace(/^[^\w']+|[^\w']+$/g, ""), Math.max(0.5, settings.rate * 0.8));
+              }}
               title={w.heard ? `听成了：${w.heard}` : undefined}
             >
               {w.text}
@@ -299,7 +310,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         )}
         {phase === "error" && <p className="error">{error}</p>}
         {notice && <p className="notice">{notice}</p>}
-        {phase === "idle" && mode !== "typed" && <p className="hint">先听一遍，再点麦克风跟读。点任意单词可单独听。</p>}
+        {phase === "idle" && mode !== "typed" && <p className="hint">先听一遍，再点麦克风跟读。点任意单词可听发音、看音标和释义。</p>}
       </section>
 
       {mode === "typed" ? (
@@ -314,6 +325,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
           <button className="btn primary">评分</button>
         </form>
       ) : null}
+      <div className="dock">
       {(
         <div className="mic-row">
           <button className="round" onClick={() => goTo(pos - 1)} disabled={pos === 0} aria-label="上一句">
@@ -349,6 +361,24 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
                 ? ""
                 : "点击跟读"}
       </p>
+      </div>
+      {sheet && (
+        <WordSheet
+          text={sheet.text}
+          heard={sheet.heard}
+          starred={!!data.words[keyOf(sheet.text)]?.star}
+          onSpeak={(w, slow) => say(w, Math.max(0.5, settings.rate * (slow ? 0.6 : 0.85)))}
+          onStar={() => {
+            const key = keyOf(sheet.text);
+            if (!key) return;
+            update((d) => {
+              const prev = d.words[key] ?? { word: sheet.text.replace(/^[^\w']+|[^\w']+$/g, ""), miss: 0, seen: 0, last: 0 };
+              return { ...d, words: { ...d.words, [key]: { ...prev, star: !prev.star, last: Date.now() } } };
+            });
+          }}
+          onClose={() => setSheet(null)}
+        />
+      )}
     </div>
   );
 }

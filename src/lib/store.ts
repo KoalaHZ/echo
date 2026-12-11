@@ -37,6 +37,8 @@ export interface WeakWord {
   miss: number;
   seen: number;
   last: number;
+  /** Added by hand from the word sheet. */
+  star?: boolean;
 }
 
 export interface DayStats {

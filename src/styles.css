@@ -227,3 +227,51 @@ details ol { padding-left: 20px; margin: 8px 0 0; color: var(--ink); }
 
 .compare { display: flex; gap: 6px; margin-bottom: 10px; }
 .compare .btn { height: 34px; padding: 0 12px; font-size: 13px; }
+
+/* Controls stay reachable however long the sentence is: the dock sticks to the bottom. */
+.practice .feedback { min-height: 0; padding-bottom: 4px; }
+.dock {
+  position: sticky;
+  bottom: -18px; /* sits flush with the bottom of the scrolling screen */
+  margin: 8px -18px -18px;
+  padding: 10px 18px 6px;
+  background: linear-gradient(to bottom, rgba(244, 241, 234, 0), var(--bg) 18px);
+  z-index: 5;
+}
+.dock .mic-row { padding-top: 6px; }
+.dock .mic-caption { margin: 6px 0 4px; }
+
+/* Long sentences get smaller type so the card stays short. */
+.sentence.long { font-size: 21px; line-height: 1.5; }
+.sentence.xlong { font-size: 18.5px; line-height: 1.5; }
+.practice.listening .sentence.long,
+.practice.listening .sentence.xlong { font-size: 17px; }
+
+/* Word sheet */
+.sheet-backdrop {
+  position: fixed; inset: 0; z-index: 50;
+  background: rgba(20, 22, 30, 0.38);
+  display: flex; align-items: flex-end; justify-content: center;
+  animation: fade 0.15s ease-out;
+}
+.sheet {
+  width: 100%; max-width: 560px; background: var(--card);
+  border-radius: 22px 22px 0 0;
+  padding: 8px 20px calc(18px + max(env(safe-area-inset-bottom), var(--safe-area-inset-bottom, 0px)));
+  box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.15);
+  animation: rise 0.18s ease-out;
+  max-height: 75vh; overflow-y: auto;
+}
+.sheet-grip { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 4px auto 10px; }
+.sheet header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.sheet h2 { margin: 0; font-size: 28px; letter-spacing: -0.02em; }
+.sheet .base { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.sheet .ipa { margin: 6px 0 10px; font-size: 18px; color: var(--accent); font-family: "Inter Variable", "Noto Sans", "Segoe UI", sans-serif; }
+.sheet .meanings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sheet .meanings li { font-size: 15.5px; line-height: 1.5; }
+.sheet-loading { color: var(--muted); font-size: 14px; margin: 10px 0; }
+.heard-as { margin: 12px 0 0; font-size: 14px; color: var(--close); background: var(--close-soft); border-radius: 10px; padding: 7px 11px; }
+.sheet-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.sheet-actions .btn { height: 40px; }
+@keyframes rise { from { transform: translateY(24px); opacity: 0.6; } to { transform: none; opacity: 1; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }

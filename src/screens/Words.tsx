@@ -10,8 +10,14 @@ export default function Words({ store, go }: { store: Store; go: (t: Tab) => voi
   const { data, update } = store;
   const [confirmClear, setConfirmClear] = useState(false);
   const list = Object.entries(data.words)
-    .filter(([, w]) => w.miss > 0)
-    .sort(([, a], [, b]) => b.miss / b.seen - a.miss / a.seen || b.miss - a.miss || b.last - a.last)
+    .filter(([, w]) => w.miss > 0 || w.star)
+    .sort(
+      ([, a], [, b]) =>
+        Number(!!b.star) - Number(!!a.star) ||
+        b.miss / Math.max(1, b.seen) - a.miss / Math.max(1, a.seen) ||
+        b.miss - a.miss ||
+        b.last - a.last,
+    )
     .slice(0, 60);
 
   const day = data.days[today()];
@@ -61,7 +67,7 @@ export default function Words({ store, go }: { store: Store; go: (t: Tab) => voi
         </div>
       </div>
       {list.length === 0 ? (
-        <p className="lead">跟读时没读准或漏掉的词会出现在这里。</p>
+        <p className="lead">跟读时没读准或漏掉的词会出现在这里；在句子里点一个词，也可以手动加入。</p>
       ) : (
         <>
           <p className="lead">按出错比例排序。点喇叭听发音。</p>
@@ -76,11 +82,9 @@ export default function Words({ store, go }: { store: Store; go: (t: Tab) => voi
                   <Icon name="speaker" size={18} />
                 </button>
                 <span className="word">{w.word}</span>
-                <span className="rate">
-                  错 {w.miss} / {w.seen}
-                </span>
+                <span className="rate">{w.star ? "★ 手动加入" : `错 ${w.miss} / ${w.seen}`}</span>
                 <span className="meter">
-                  <i style={{ width: `${(w.miss / w.seen) * 100}%` }} />
+                  <i style={{ width: `${w.seen ? (w.miss / w.seen) * 100 : 0}%` }} />
                 </span>
               </li>
             ))}
