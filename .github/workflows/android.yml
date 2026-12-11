@@ -59,6 +59,7 @@ jobs:
           node --import tsx scripts/list_sentences.ts > /tmp/sentences.json
           mkdir -p voice-cache
           if gh release download voice-cache -p voices.tar -D /tmp 2>/dev/null; then tar xf /tmp/voices.tar -C voice-cache; fi
+          find voice-cache -name '*.ogg' | wc -l > /tmp/voices-before.txt
           missing=$(python3 scripts/render_voices.py --missing /tmp/sentences.json voice-cache)
           echo "Missing clips: $missing"
           if [ "$missing" -gt 0 ]; then
@@ -69,10 +70,15 @@ jobs:
           du -sh public/voice
 
       - name: Save model voices for later builds
-        if: steps.voices.outputs.changed == 'true'
+        # Also after a failure, so clips already rendered are not lost.
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          before=$(cat /tmp/voices-before.txt 2>/dev/null || echo 0)
+          now=$(find voice-cache -name '*.ogg' 2>/dev/null | wc -l)
+          echo "clips before: $before, now: $now"
+          if [ "$now" -eq 0 ] || { [ "$now" -eq "$before" ] && [ "${{ steps.voices.outputs.changed }}" != "true" ]; }; then exit 0; fi
           tar cf /tmp/voices.tar -C voice-cache .
           gh release view voice-cache >/dev/null 2>&1 || gh release create voice-cache --prerelease --latest=false \
             --title "Model voice cache" --notes "构建用的示范朗读缓存（Kokoro），不是安装包。"

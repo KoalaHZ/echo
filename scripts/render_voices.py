@@ -11,7 +11,43 @@ Clips are Ogg Opus, 24 kHz mono, about 32 kbps. Keys are made like src/lib/voice
 """
 import json, os, shutil, sys, time
 
-VOICES = {"us": (3, "lexicon-us-en.txt", "en-us"), "gb": (21, "lexicon-gb-en.txt", "en-gb")}  # af_heart, bf_emma
+VOICES = {"us": (3, "lexicon-us-en.txt", "en-us"), "gb": (21, "lexicon-gb-en.txt", "en-gb-x-rp")}  # af_heart, bf_emma
+
+_tts = {}
+
+
+def _init(kdir):
+    """Each worker process loads both voices once, single-threaded (processes scale better than threads)."""
+    import sherpa_onnx
+
+    for accent, (_, lexicon, lang) in VOICES.items():
+        cfg = sherpa_onnx.OfflineTtsConfig(
+            model=sherpa_onnx.OfflineTtsModelConfig(
+                kokoro=sherpa_onnx.OfflineTtsKokoroModelConfig(
+                    model=f"{kdir}/model.int8.onnx",
+                    voices=f"{kdir}/voices.bin",
+                    tokens=f"{kdir}/tokens.txt",
+                    data_dir=f"{kdir}/espeak-ng-data",
+                    lexicon=f"{kdir}/{lexicon}",
+                    lang=lang,
+                ),
+                num_threads=1,
+            ),
+        )
+        _tts[accent] = sherpa_onnx.OfflineTts(cfg)
+
+
+def _render(job):
+    accent, k, text, cache = job
+    import soundfile as sf
+
+    audio = _tts[accent].generate(text, sid=VOICES[accent][0], speed=1.0)
+    if len(audio.samples) == 0 or audio.sample_rate <= 0:
+        return f"{accent} FAILED: {text}"
+    tmp = f"{cache}/{accent}/{k}.tmp.ogg"
+    sf.write(tmp, audio.samples, audio.sample_rate, format="OGG", subtype="OPUS", compression_level=0.9)
+    os.replace(tmp, f"{cache}/{accent}/{k}.ogg")
+    return None
 
 
 def fnv(data: bytes, seed: int) -> str:
@@ -38,37 +74,22 @@ def main():
     missing = {a: [k for k in wanted if not os.path.exists(f"{cache}/{a}/{k}.ogg")] for a in VOICES}
     total = sum(len(v) for v in missing.values())
     print(f"{len(wanted)} sentences, {total} clips to render")
+    failed = []
     if total:
-        import sherpa_onnx
-        import soundfile as sf
+        from multiprocessing import Pool
 
-        threads = os.cpu_count() or 2
-        for accent, (sid, lexicon, lang) in VOICES.items():
-            if not missing[accent]:
-                continue
+        for accent in VOICES:
             os.makedirs(f"{cache}/{accent}", exist_ok=True)
-            cfg = sherpa_onnx.OfflineTtsConfig(
-                model=sherpa_onnx.OfflineTtsModelConfig(
-                    kokoro=sherpa_onnx.OfflineTtsKokoroModelConfig(
-                        model=f"{kdir}/model.int8.onnx",
-                        voices=f"{kdir}/voices.bin",
-                        tokens=f"{kdir}/tokens.txt",
-                        data_dir=f"{kdir}/espeak-ng-data",
-                        lexicon=f"{kdir}/{lexicon}",
-                        lang=lang,
-                    ),
-                    num_threads=threads,
-                ),
-            )
-            tts = sherpa_onnx.OfflineTts(cfg)
-            start = time.time()
-            for i, k in enumerate(missing[accent]):
-                audio = tts.generate(wanted[k], sid=sid, speed=1.0)
-                tmp = f"{cache}/{accent}/{k}.tmp.ogg"
-                sf.write(tmp, audio.samples, audio.sample_rate, format="OGG", subtype="OPUS", compression_level=0.9)
-                os.replace(tmp, f"{cache}/{accent}/{k}.ogg")
-                if i % 50 == 0:
-                    print(f"  {accent} {i}/{len(missing[accent])}  {time.time() - start:.0f}s", flush=True)
+        jobs = [(a, k, wanted[k], cache) for a in VOICES for k in missing[a]]
+        workers = int(os.environ.get("RENDER_JOBS", os.cpu_count() or 2))
+        start = time.time()
+        with Pool(workers, initializer=_init, initargs=(kdir,)) as pool:
+            for i, err in enumerate(pool.imap_unordered(_render, jobs, chunksize=4), 1):
+                if err:
+                    failed.append(err)
+                    print(err, flush=True)
+                if i % 100 == 0 or i == len(jobs):
+                    print(f"  {i}/{len(jobs)}  {time.time() - start:.0f}s", flush=True)
     index = {}
     for accent in VOICES:
         os.makedirs(f"{out}/{accent}", exist_ok=True)
@@ -82,10 +103,10 @@ def main():
         for f in os.listdir(f"{cache}/{accent}") if os.path.isdir(f"{cache}/{accent}") else []:
             if f.endswith(".ogg") and f[:-4] not in wanted:
                 os.remove(f"{cache}/{accent}/{f}")
-    print("changed" if total else "unchanged")
+    print("changed" if total else "unchanged", f"({len(failed)} failed, those fall back to the phone voice)")
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
-            fh.write(f"changed={'true' if total else 'false'}\n")
+            fh.write(f"changed={'true' if total > len(failed) else 'false'}\n")
 
 
 if __name__ == "__main__":
