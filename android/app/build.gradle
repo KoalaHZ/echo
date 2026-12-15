@@ -47,6 +47,8 @@ dependencies {
     // Bundled offline speech engine (downloaded by scripts/fetch_models.sh)
     implementation files('libs/sherpa-onnx.aar')
     implementation "org.jetbrains.kotlin:kotlin-stdlib:2.0.21"
+    // Provide real JSON parsing for JVM archive tests. Android supplies it on device.
+    testImplementation "org.json:json:20250517"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

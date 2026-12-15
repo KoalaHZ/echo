@@ -80,7 +80,8 @@ jobs:
         run: |
           if git ls-files | grep -Ei '\.(keystore|jks|p12|pk8)$'; then exit 1; fi
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew :app:testReleaseUnitTest assembleRelease --no-daemon
+          grep -E '<testsuite .*tests="[1-9][0-9]*"' app/build/test-results/testReleaseUnitTest/TEST-com.hz.echo.RecordingArchiveTest.xml
           test -s app/build/outputs/apk/release/app-release-unsigned.apk
 
       - name: Save unsigned build for review
