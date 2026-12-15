@@ -1,0 +1,25 @@
+// Exercise the actual archive code on the host without any Android framework stubs.
+plugins { id 'java' }
+repositories { mavenCentral() }
+sourceSets {
+    main {
+        java {
+            srcDirs = ['../app/src/main/java']
+            include 'com/hz/echo/RecordingArchive.java'
+        }
+    }
+    test {
+        java {
+            srcDirs = ['../app/src/test/java']
+            include 'com/hz/echo/RecordingArchiveTest.java'
+        }
+    }
+}
+dependencies {
+    implementation 'org.json:json:20250517'
+    testImplementation 'junit:junit:4.13.2'
+}
+test {
+    useJUnit()
+    testLogging { events 'passed', 'failed', 'skipped' }
+}

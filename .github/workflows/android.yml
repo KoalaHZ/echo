@@ -37,6 +37,13 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      - name: Test recording archives with synthetic audio
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew -p recording-tests test --no-daemon
+          grep -E '<testsuite .*tests="[1-9][0-9]*"' recording-tests/build/test-results/test/TEST-com.hz.echo.RecordingArchiveTest.xml
+
       - name: Install dependencies
         run: npm ci
 
@@ -80,8 +87,7 @@ jobs:
         run: |
           if git ls-files | grep -Ei '\.(keystore|jks|p12|pk8)$'; then exit 1; fi
           chmod +x gradlew
-          ./gradlew :app:testReleaseUnitTest assembleRelease --no-daemon
-          grep -E '<testsuite .*tests="[1-9][0-9]*"' app/build/test-results/testReleaseUnitTest/TEST-com.hz.echo.RecordingArchiveTest.xml
+          ./gradlew assembleRelease --no-daemon
           test -s app/build/outputs/apk/release/app-release-unsigned.apk
 
       - name: Save unsigned build for review
