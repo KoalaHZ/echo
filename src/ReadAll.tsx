@@ -250,7 +250,7 @@ export default function ReadAll({
         </div>
       )}
       {(phase === "listening" || phase === "processing") && (
-        <p className="partial">{phase === "processing" ? "正在识别整段录音，稍等几秒…" : partial || "开始读吧，读完停 2 秒会自动结束"}</p>
+        <p className="partial">{phase === "processing" ? "正在识别整段录音，稍等几秒…" : partial || "开始朗读，读完可点下方按钮结束"}</p>
       )}
       {phase === "error" && <p className="error">{error}</p>}
       {previous.length > 0 && phase !== "listening" && (

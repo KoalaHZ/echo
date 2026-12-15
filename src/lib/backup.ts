@@ -14,6 +14,8 @@ export function validateData(d: unknown): asserts d is Data {
   const fail = () => { throw Error("记录缺失或格式不符合，已停止恢复"); };
   if (!obj(d) || d.version !== 1 || !obj(d.settings) || !str(d.currentId) ||
       !Array.isArray(d.texts) || !d.texts.length || !Array.isArray(d.readings)) throw Error("数据格式不支持");
+  if (d.speaking !== undefined && !map(d.speaking, v =>
+    obj(v) && count(v.tries) && typeof v.complete === "boolean" && n(v.date))) fail();
   const s = d.settings;
   if (!str(s.accent) || !str(s.engine) || !["en-US","en-GB"].includes(s.accent) || !["builtin","system"].includes(s.engine) ||
       !n(s.rate) || s.rate < 0.4 || s.rate > 2 ||

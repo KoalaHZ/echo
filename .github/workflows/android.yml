@@ -1,7 +1,7 @@
 name: Android verification
 on:
   push:
-    branches: ['codex/android-safety-backup-1215']
+    branches: ['codex/echo-speaking-1-1']
   workflow_dispatch:
   pull_request:
     branches: [main]
@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 150 # the first run records the model voices (about an hour); later runs reuse them
     env:
       APP_VERSION_CODE: ${{ github.run_number }}
-      APP_VERSION_NAME: 1.0.${{ github.run_number }}
+      APP_VERSION_NAME: 1.1.${{ github.run_number }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
@@ -76,6 +76,9 @@ jobs:
       - name: Build web app
         run: npm run build
 
+      - name: Exercise recall, undo, search and two-turn speaking in Chrome
+        run: node scripts/check-speaking.mjs
+
       - name: Copy web app into Android project
         run: npx cap sync android
 
@@ -98,7 +101,7 @@ jobs:
           bash scripts/upgrade/check.sh
 
       - name: Save unsigned build for review
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: echo-unsigned-${{ github.run_number }}

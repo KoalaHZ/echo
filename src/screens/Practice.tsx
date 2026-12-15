@@ -15,7 +15,7 @@ import {
   stopSpeaking,
 } from "../lib/speech";
 import {
-  gradeValue,
+  gradeValue, undoAttempt,
   MISTAKES_TEXT_ID,
   WORDS_TEXT_ID,
   noteRound,
@@ -43,6 +43,11 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export default function Practice({ store, go }: { store: Store; go: (t: Tab) => void }) {
   const { data, update } = store;
   const { settings } = data;
+  const latest = useRef(data);
+  latest.current = data;
+  const before = useRef<Data | null>(null);
+  const [recall, setRecall] = useState(false);
+  const [revealed, reveal] = useState(false);
   const text = data.texts.find((t) => t.id === data.currentId) ?? data.texts[0];
   const sentences = useMemo(() => sentencesOf(text, settings.splitLong), [text?.body, text?.items, settings.splitLong]);
   const pos = Math.min(text?.pos ?? 0, Math.max(0, sentences.length - 1));
@@ -103,6 +108,8 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
 
   // New sentence: clear the last result; read it aloud, or carry on with auto shadowing.
   useEffect(() => {
+    before.current = null;
+    reveal(false);
     setHasRecording(false);
     setSheet(null);
     setPhase("idle");
@@ -120,7 +127,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       if (autoOn.current) autoCycle(++runId.current);
       return;
     }
-    if (settings.autoPlay && sentence) play("normal");
+    if (!recall && settings.autoPlay && sentence) play("normal");
     return () => {
       stopSpeaking();
       cancelListening();
@@ -186,6 +193,8 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   }
 
   function finish(heard: string): Score {
+    before.current = latest.current;
+    setNotice("");
     const s = scoreAttempt(sentence, heard, text?.track === "sounds" ? item?.chunks : undefined);
     setScore(s);
     setPhase("result");
@@ -198,6 +207,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         if (w.status === "plain") continue;
         const key = wordKey(w.text);
         if (!key) continue;
+        if (["prototype", "constructor", "__proto__"].includes(key)) continue;
         const prev = wordsMap[key] ?? { word: w.text.replace(/^[^\w']+|[^\w']+$/g, ""), miss: 0, seen: 0, last: 0 };
         const missed = w.status === "missed" || w.status === "close";
         wordsMap[key] = { ...prev, seen: prev.seen + 1, miss: prev.miss + (missed ? 1 : 0), last: missed ? Date.now() : prev.last };
@@ -259,6 +269,20 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       setPhase("error");
       return null;
     }
+  }
+
+  function ignoreResult() {
+    const prior = before.current;
+    if (!prior) return;
+    stopRun();
+    void stopSpeaking();
+    before.current = null;
+    update(d => undoAttempt(d, prior));
+    setScore(null);
+    setTyped("");
+    reveal(false);
+    setPhase("idle");
+    setNotice("已撤销本次评分、错词和复习记录，可以再试一次。");
   }
 
   async function mic() {
@@ -373,7 +397,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   const marks = settings.marks ? annotate(tokens) : null;
   const chunkSet = new Set(item?.chunks ?? []);
   const best = text.best[pos];
-  const done = Object.keys(text.best).filter((k) => Number(k) < sentences.length).length;
+  const done = sentences.filter((_, i) => gradeValue(text.best[i]) >= 4).length;
   const totalWords = sentences.reduce((a, s) => a + words(s).length, 0);
   const canReadAll = totalWords <= 220 && !text.bank && text.id !== MISTAKES_TEXT_ID;
   const sounds = text.track === "sounds";
@@ -384,12 +408,30 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         <button className="title-btn" onClick={() => go("texts")}>
           <span className="title">{text.title}</span>
           <span className="sub">
-            {text.bank ? `第 ${text.bank.batch} 组 · ` : ""}第 {pos + 1} / {sentences.length} 句 · {text.review && text.review.step <= 3 && text.review.due<=Date.now() ? "本轮通过 " + (text.round?.length ?? 0) : "已练 " + done} 句
+            {text.bank ? `第 ${text.bank.batch} 组 · ` : ""}第 {pos + 1} / {sentences.length} 句 · {text.review && text.review.step <= 3 && text.review.due<=Date.now() ? "本轮通过 " + (text.round?.length ?? 0) : "已通过 " + done} 句
           </span>
         </button>
         <span className="accent-chip">{settings.accent === "en-US" ? "美音" : "英音"}</span>
       </header>
-      {text.focus && (
+      <div className="modes" role="group" aria-label="练习模式">
+        {[false, true].map(hidden => (
+          <button key={String(hidden)} aria-pressed={recall === hidden}
+            disabled={!!run || phase === "processing" || phase === "listening"}
+            onClick={() => {
+              if (recall === hidden) return;
+              void stopSpeaking();
+              setRecall(hidden);
+              reveal(false);
+              setScore(null);
+              setTyped("");
+              setPhase("idle");
+              setNotice("");
+            }}>
+            {hidden ? (item?.zh ? "看中文回想" : "听后复述") : "看稿跟读"}
+          </button>
+        ))}
+      </div>
+      {!recall && text.focus && (
         <button className={`focus-tip${showFocus ? "" : " folded"}`} onClick={() => setShowFocus(!showFocus)}>
           <b>要点</b> {showFocus ? text.focus : "点开看本篇练习要点"}
         </button>
@@ -398,7 +440,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         {sentences.map((_, i) => (
           <button
             key={i}
-            className={`dot band-${text.best[i] ? text.best[i][0] : "x"}${i === pos ? " cur" : ""}`}
+            className={`dot band-${text.best[i] === "4-" ? 3 : text.best[i] ? text.best[i][0] : "x"}${i === pos ? " cur" : ""}`}
             onClick={() => { if (i !== pos) goTo(i); }}
             aria-label={`第 ${i + 1} 句`}
           />
@@ -406,6 +448,13 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       </div>
 
       <section className="card sentence-card">
+        {recall && !revealed && !score ? (
+          <div className="recall">
+            <small>回想英文原句 · 按原句核对</small>
+            <p>{item?.zh || "先听原句，再凭记忆说一遍。"}</p>
+            <button className="btn ghost" onClick={() => reveal(true)}>显示原句</button>
+          </div>
+        ) : <>
         <p className={`sentence${display.length > 22 ? " xlong" : display.length > 14 ? " long" : ""}${marks ? " marked" : ""}`}>
           {display.map((w, i) => {
             const m = marks?.[i];
@@ -449,6 +498,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
             )}
           </p>
         )}
+        </>}
         <div className="listen-row">
           <button className={`btn ghost${playing === "normal" && !run ? " active" : ""}`} onClick={() => play("normal")}>
             <Icon name="play" size={18} /> 听原句
@@ -459,7 +509,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
           <button className={`btn ghost small${playing === "fast" ? " active" : ""}`} onClick={() => play("fast")} aria-label="稍快">
             <Icon name="fast" size={16} /> 稍快
           </button>
-          {best && <span className={`best band-${best[0]}`}>最佳 {best}</span>}
+          {best && <span className={`best band-${best === "4-" ? 3 : best[0]}`}>最佳 {best}</span>}
         </div>
         {text.credit && <p className="credit">{text.credit}</p>}
       </section>
@@ -491,9 +541,9 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       <section className="feedback">
         {phase === "result" && score && (
           <div className="result">
-            <div className={`grade band-${score.band}`}>
+            <div className={`grade band-${score.grade === "4-" ? 3 : score.band}`}>
               <strong>{score.grade}</strong>
-              <span>{score.verdict}</span>
+              <span>{score.grade === "4-" ? "再练一次" : score.verdict}</span>
             </div>
             <div className="heard">
               {hasRecording && (
@@ -523,6 +573,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
               <p className="note">文本匹配 {Math.round(score.accuracy*100)}% · {score.passed ? "本句通过" : "建议再练"}</p>
               {score.checks.length>0 && <p className="extra">请回听核对关键内容：{score.checks.join(" · ")}。尚未通过。</p>}
               {score.needsReview && text.id !== WORDS_TEXT_ID && text.id !== MISTAKES_TEXT_ID && <p className="extra">已放进错句本，明天提醒你复习。</p>}
+              <button className="undo-score" onClick={ignoreResult}>识别有误，撤销本次</button>
             </div>
           </div>
         )}
@@ -531,7 +582,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         )}
         {phase === "error" && <p className="error">{error}</p>}
         {notice && <p className="notice">{notice}</p>}
-        {phase === "idle" && mode !== "typed" && !run && (
+        {phase === "idle" && mode !== "typed" && !run && !recall && (
           <p className="hint">
             先听，再点麦克风跟读。{marks ? "粗体是重读词，浅色词轻读，‿ 连读，| 停顿。" : ""}
             {chunkSet.size ? (sounds ? "高亮的是本课要练的音。" : "高亮的是要整块记住的语块。") : ""}

@@ -3,17 +3,19 @@ import { App as NativeApp } from "@capacitor/app";
 import { isNative, setEngine, setModelVoices } from "./lib/speech";
 import { handleBack } from "./lib/back";
 import { useData } from "./lib/store";
+import Speaking from "./screens/Speaking";
 import Practice from "./screens/Practice";
 import Texts from "./screens/Texts";
 import Words from "./screens/Words";
 import SettingsScreen from "./screens/Settings";
 import { Icon } from "./Icon";
 
-export type Tab = "practice" | "texts" | "words" | "settings";
+export type Tab = "practice" | "speaking" | "texts" | "words" | "settings";
 
 const TABS: { id: Tab; label: string; icon: Parameters<typeof Icon>[0]["name"] }[] = [
   { id: "practice", label: "跟读", icon: "mic" },
-  { id: "texts", label: "文本", icon: "book" },
+  { id: "speaking", label: "实战", icon: "chat" },
+  { id: "texts", label: "课程", icon: "book" },
   { id: "words", label: "易错词", icon: "target" },
   { id: "settings", label: "设置", icon: "sliders" },
 ];
@@ -40,9 +42,10 @@ export default function App() {
 
   return (
     <div className="app">
-      <main className="screen">
+      <main className="screen" key={tab}>
         {store.saveError && <p role="alert" className="error">{store.saveError}</p>}
         {tab === "practice" && <Practice store={store} go={setTab} />}
+        {tab === "speaking" && <Speaking store={store} go={setTab} />}
         {tab === "texts" && <Texts store={store} go={setTab} />}
         {tab === "words" && <Words store={store} go={setTab} />}
         {tab === "settings" && <SettingsScreen store={store} />}

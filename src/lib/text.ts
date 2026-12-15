@@ -124,7 +124,7 @@ export function tokenize(word: string): string[] {
       out.push(...numberWords(Number(clean)));
       continue;
     }
-    out.push(SAME[clean] ?? clean);
+    out.push(Object.hasOwn(SAME, clean) ? SAME[clean] : clean);
   }
   return out;
 }

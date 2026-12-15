@@ -113,6 +113,10 @@ export function gradeFor(accuracy: number): { grade: string; band: Score["band"]
 
 const keyTokens = new Set((
   "not never no cannot cant wont dont doesnt didnt couldnt wouldnt shouldnt isnt arent wasnt werent havent hasnt hadnt mustnt " +
+  "above below higher lower before after earlier later over under more less fewer grew grow grows grown growth " +
+  "declined decline declines reduced reduce raised raise profit loss profits losses surplus deficit positive negative " +
+  "approved rejected accept reject monday tuesday wednesday thursday friday saturday sunday " +
+  "january february march april may june july august september october november december " +
   "up down rise rises rose rising fell fall falls falling drop drops dropped increase increased decrease decreased " +
   "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen " +
   "twenty thirty forty fifty sixty seventy eighty ninety hundred thousand million billion trillion point percent dollars dollar minus plus"
@@ -120,18 +124,40 @@ const keyTokens = new Set((
 
 export function hasSpeech(heard: string) { return tokens(heard).length > 0; }
 
+// Keep equivalences local to scoring. Existing word-book keys must stay stable.
+const expansions = new Map(Object.entries({
+  cant: "can not", cannot: "can not", dont: "do not", wont: "will not", didnt: "did not",
+  doesnt: "does not", couldnt: "could not", wouldnt: "would not", shouldnt: "should not",
+  isnt: "is not", arent: "are not", wasnt: "was not", werent: "were not", havent: "have not",
+  hasnt: "has not", hadnt: "had not", mustnt: "must not", labour: "labor", cancelled: "canceled",
+}));
+
+function comparable(display: string[]) {
+  const parts: string[] = [];
+  const owner: number[] = [];
+  display.forEach((word, i) => {
+    if (/^[(“"]?[−-](?=(?:(?:US|S)?\$)?\d)/i.test(word)) {
+      parts.push("minus");
+      owner.push(i);
+    }
+    for (const token of tokenize(word)) {
+      for (const t of (expansions.get(token) ?? token).split(" ")) {
+        if (parts.at(-1) === "per" && t === "cent") parts[parts.length - 1] = "percent";
+        else {
+          parts.push(t);
+          owner.push(i);
+        }
+      }
+    }
+  });
+  fixMoneyOrder(parts, owner);
+  return { parts, owner };
+}
+
 export function scoreAttempt(sentence: string, heard: string, focus: number[] = []): Score {
   const display = words(sentence);
-  const owner: number[] = [];
-  const target: string[] = [];
-  display.forEach((w, i) =>
-    tokenize(w).forEach((t) => {
-      target.push(t);
-      owner.push(i);
-    }),
-  );
-  fixMoneyOrder(target,owner);
-  const heardTokens = tokens(heard);
+  const { parts: target, owner } = comparable(display);
+  const heardTokens = comparable(words(heard)).parts;
   const state: WordStatus[] = new Array(target.length).fill("missed");
   const heardAt: (string | undefined)[] = new Array(target.length).fill(undefined);
   const extra: string[] = [];
@@ -158,7 +184,7 @@ export function scoreAttempt(sentence: string, heard: string, focus: number[] = 
   const checks = new Set<string>();
   target.forEach((token,i)=>{
     if (state[i] !== "ok" && (keyTokens.has(token) || keyTokens.has(heardAt[i] ?? "") || focus.includes(owner[i])))
-      checks.add(display[owner[i]]);
+      checks.add(heardAt[i] ? display[owner[i]] + "（识别为 " + heardAt[i] + "）" : display[owner[i]]);
   });
   for (const t of extra) if (keyTokens.has(t)) checks.add("+" + t);
   // Keep the transcript similarity visible independently of the pass gate.

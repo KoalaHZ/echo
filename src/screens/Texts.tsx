@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Tab } from "../App";
 import { Icon } from "../Icon";
 import {
-  DAY,
+  DAY, lessonProgress,
   dueMistakes,
   dueReviews,
   MISTAKES_TEXT_ID,
@@ -24,6 +24,8 @@ type Store = ReturnType<typeof useData>;
 
 export default function Texts({ store, go }: { store: Store; go: (t: Tab) => void }) {
   const { data, update } = store;
+  const [query, setQuery] = useState("");
+  const [stage, setStage] = useState<number>(0);
   const [editing, setEditing] = useState<PracticeText | "new" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [bank, setBank] = useState<BankIndex | null>(null);
@@ -51,9 +53,11 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
     }
   }
 
-  function choose(id: string) {
+  function choose(id: string, resume = false) {
     update((d) => ({ ...d, currentId: id, texts:d.texts.map(t=>{
-      if (t.id!==id || !t.review || t.review.step>3 || t.review.due>Date.now()) return t;
+      if (t.id !== id) return t;
+      if (resume && !t.review) return { ...t, pos: Math.max(0, lessonProgress(t, d.settings.splitLong).next) };
+      if (!t.review || t.review.step>3 || t.review.due>Date.now()) return t;
       const pos=sentencesOf(t,d.settings.splitLong).findIndex((_,i)=>!t.round?.includes(i));
       return {...t,pos:Math.max(0,pos)};
     }) }));
@@ -108,10 +112,7 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
     );
 
   const now = Date.now();
-  const progressOf = (t: PracticeText) => {
-    const n = sentencesOf(t, data.settings.splitLong).length;
-    return { n, done: Object.keys(t.best).filter((k) => Number(k) < n).length };
-  };
+  const progressOf = (t: PracticeText) => lessonProgress(t, data.settings.splitLong);
 
   const reviewBadge = (t: PracticeText) => {
     if (!t.review) return null;
@@ -131,7 +132,7 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
           <span className="title">{t.title}</span>
           <span className="preview">{list[Math.min(t.pos, n - 1)] ?? ""}</span>
           <span className="sub">
-            {n} 句 · 已练 {done}
+            {n} 句 · 已通过 {done}
             {reviewBadge(t)}
           </span>
           <span className="bar">
@@ -170,6 +171,16 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
   const byId = new Map(data.texts.map((t) => [t.id, t]));
   const trackTexts = (tr: Track) => tr.texts.map((c) => byId.get(c.id)).filter((t): t is PracticeText => !!t);
   const special = new Set([WORDS_TEXT_ID, MISTAKES_TEXT_ID]);
+  const term = query.trim().toLowerCase();
+  const filtering = !!term || !!stage;
+  const matches = filtering ? data.texts.filter(t => {
+    if (special.has(t.id)) return false;
+    if (stage && (stage !== t.stage || !["work", "life", "fluency"].includes(t.track ?? ""))) return false;
+    if (!term) return true;
+    const track = TRACKS.find(tr => tr.id === t.track);
+    return [track?.name, t.title, t.body, t.focus].some(s => s?.toLowerCase().includes(term)) ||
+      t.items?.some(i => i.zh?.toLowerCase().includes(term));
+  }) : [];
   const mine = data.texts.filter((t) => !t.builtin && !t.bank && !special.has(t.id));
   const basics = data.texts.filter((t) => t.builtin && !t.track);
 
@@ -193,7 +204,7 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
     }).length;
     return (
       <section key={tr.id} className="group-block">
-        {head(tr.id, tr.name, `${tr.desc}${finished ? ` · 已练完 ${finished}` : ""}`, texts.length, texts)}
+        {head(tr.id, tr.name, `${tr.desc}${finished ? ` · 已通过 ${finished}` : ""}`, texts.length, texts)}
         {isOpen(tr.id, texts) &&
           (tr.staged === false ? (
             <ul className="texts">{texts.map(renderText)}</ul>
@@ -244,12 +255,23 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
   return (
     <div className="list-screen">
       <header className="screen-head">
-        <h1>练习文本</h1>
+        <h1>课程</h1>
         <button className="btn primary" onClick={() => setEditing("new")}>
           <Icon name="plus" size={18} /> 粘贴新文本
         </button>
       </header>
 
+      <input className="course-search" type="search" aria-label="搜索课程" placeholder="搜中英文，例如 租金、budget"
+        value={query} onChange={e => setQuery(e.target.value)} />
+      <div className="modes" role="group" aria-label="课程难度">
+        {["全部", "短语块", "完整句", "小段落"].map((name, i) =>
+          <button key={name} aria-pressed={stage === i} onClick={() => setStage(i)}>{name}</button>)}
+      </div>
+      {filtering ? <>
+        <p className="lead">{stage ? "职场、生活和流利表达 · " : ""}找到 {matches.length} 篇</p>
+        <ul className="texts">{matches.map(renderText)}</ul>
+        <button className="btn ghost wide" onClick={() => { setQuery(""); setStage(0); }}>清除筛选</button>
+      </> : <>
       <section className="card today">
         <h2>今天练什么</h2>
         {mistakeCount > 0 && (
@@ -273,11 +295,11 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
         {nextUp.map(({ tr, t }) => {
           const p = progressOf(t);
           return (
-            <button key={t.id} className="today-row" onClick={() => choose(t.id)}>
+            <button key={t.id} className="today-row" onClick={() => choose(t.id, true)}>
               <span>
                 <b>{t.title}</b>
                 <small>
-                  {tr.name} · {stageName(tr, t.stage!)} · {p.done ? `已练 ${p.done}/${p.n}` : `${p.n} 句`}
+                  {tr.name} · {stageName(tr, t.stage!)} · {p.done ? `已通过 ${p.done}/${p.n}` : `${p.n} 句`}
                 </small>
               </span>
               <em className="ok">{p.done ? "继续" : "新"}</em>
@@ -398,6 +420,7 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
 
       <div className="spacer" />
       {groupView("basic", "基础练习", "日常、会议、旅行、雅思、难点发音（无中文）", basics)}
+      </>}
     </div>
   );
 }

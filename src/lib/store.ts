@@ -100,6 +100,8 @@ export interface Data {
   readings: SavedReading[];
   /** Data migrations already applied. */
   migrated?: number;
+  /** Only the self-assessment, never the answer or audio. */
+  speaking?: Record<string, { tries: number; complete: boolean; date: number }>;
 }
 
 const KEY = "echo-data-v1";
@@ -277,7 +279,7 @@ export function dueReviews(d: Data, now = Date.now()): PracticeText[] {
 /** Record a sentence result in the mistake book: add when below 3; move on when a reviewed one passes. */
 export function noteMistake(d: Data, item: { en: string; zh?: string; chunks?: number[]; ref?: string }, band: number, from: string, now = Date.now()): Data {
   const key = item.ref ?? mistakeKey(item.en);
-  const prev = d.mistakes[key];
+  const prev = Object.hasOwn(d.mistakes, key) ? d.mistakes[key] : undefined;
   const mistakes = { ...d.mistakes };
   if (band < 3) {
     mistakes[key] = prev
@@ -311,4 +313,28 @@ export function noteFinished(t: PracticeText, now = Date.now()): PracticeText {
   if (t.review.step > 3 || t.review.due > now) return t;
   const step = t.review.step + 1;
   return { ...t, review: { step, due: step <= 3 ? now + REVIEW_DAYS[step - 1] * DAY : 0 } };
+}
+
+export function lessonProgress(t: PracticeText, splitLong: boolean) {
+  const passed = sentencesOf(t, splitLong).map((_, i) => gradeValue(t.best[i]) >= 4);
+  return { n: passed.length, done: passed.filter(Boolean).length, next: passed.indexOf(false) };
+}
+
+export function saveResponse(d: Data, id: string, complete: boolean, date: number): Data {
+  const tries = (d.speaking?.[id]?.tries ?? 0) + 1;
+  return { ...d, speaking: { ...d.speaking, [id]: { tries, complete, date } } };
+}
+
+// Only the current sentence's latest result can be undone. Keep manual stars changed since then.
+export function undoAttempt(d: Data, prior: Data): Data {
+  const previous = prior.texts.find(t => t.id === d.currentId);
+  if (!previous || prior.currentId !== d.currentId) return d;
+  const words = { ...prior.words };
+  for (const [key, w] of Object.entries(d.words)) {
+    if (!!w.star !== !!words[key]?.star) {
+      words[key] = { ...(words[key] ?? { word: w.word, seen: 0, miss: 0, last: w.last }), star: w.star };
+    }
+  }
+  return { ...d, words, days: prior.days, mistakes: prior.mistakes,
+    texts: d.texts.map(t => t.id === previous.id ? previous : t) };
 }
