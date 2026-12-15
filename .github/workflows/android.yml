@@ -98,3 +98,23 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release-unsigned.apk
           retention-days: 3
           if-no-files-found: error
+
+  migration:
+    name: Android 16 signing rotation (disposable fixture)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/rotation
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Prepare Android 16 emulator tools
+        run: |
+          sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "emulator" "system-images;android-36;google_apis;x86_64"
+      - name: Check upgrade and data retention on a clean emulator
+        run: bash scripts/rotation/check.sh
