@@ -1,7 +1,7 @@
 name: Android verification
 on:
   push:
-    branches: ['codex/echo-speaking-1-1']
+    branches: ['codex/echo-package-d16f0c4']
   workflow_dispatch:
   pull_request:
     branches: [main]
@@ -100,8 +100,18 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "emulator" "system-images;android-36;google_apis;x86_64"
           bash scripts/upgrade/check.sh
 
-      - name: Save unsigned build for review
-        if: github.event_name == 'workflow_dispatch'
+      - name: Check candidate identity and record SHA-256
+        if: github.event_name != 'pull_request'
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          "$aapt" dump badging "$apk" > "$RUNNER_TEMP/echo-info.txt"
+          grep -F "package: name='com.hz.echo' versionCode='$APP_VERSION_CODE' versionName='$APP_VERSION_NAME'" "$RUNNER_TEMP/echo-info.txt"
+          sha256sum "$apk"
+          stat -c 'APK_BYTES=%s' "$apk"
+
+      - name: Save unsigned build for local signing
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.before == 'd16f0c41ec53a6abe24a87a92d7d2903eef22da2')
         uses: actions/upload-artifact@v4
         with:
           name: echo-unsigned-${{ github.run_number }}
