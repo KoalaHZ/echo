@@ -305,8 +305,14 @@ public class EchoSpeechPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void forgetRecording(PluginCall call) {
+        if (offline != null) offline.forgetRecording();
+        call.resolve();
+    }
+
+    @PluginMethod
     public void deleteSaved(PluginCall call) {
-        if (offline != null) offline.deleteSaved(call.getString("name", ""));
+        if (offline == null || !offline.deleteSaved(call.getString("name", ""))) { call.reject("无法删除录音"); return; }
         call.resolve();
     }
 
@@ -620,6 +626,7 @@ public class EchoSpeechPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        if (offline != null) offline.cancel();
         abortPending();
         destroyRecognizer();
         if (tts != null) tts.shutdown();

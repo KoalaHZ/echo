@@ -1,7 +1,6 @@
 /**
  * Word lookup for the tap-a-word sheet: phonetic spelling and Chinese meaning.
- * Offline first, from public/dict.json (built from ECDICT, MIT, by scripts/build_dict.py);
- * words not in it are looked up online (dictionaryapi.dev, English definitions only).
+ * Local lookup only. Do not send words from private practice material to a remote API.
  */
 
 type Entry = [ipa: string, zh: string, base?: string];
@@ -88,31 +87,6 @@ function fromEntry(word: string, d: DictFile, key: string): Lookup | null {
   };
 }
 
-async function online(word: string): Promise<Lookup | null> {
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 5000);
-  try {
-    const r = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`, { signal: ctl.signal });
-    if (!r.ok) return null;
-    const data = (await r.json()) as {
-      phonetic?: string;
-      phonetics?: { text?: string }[];
-      meanings?: { partOfSpeech: string; definitions: { definition: string }[] }[];
-    }[];
-    const first = data[0];
-    if (!first) return null;
-    const ipa = (first.phonetic || first.phonetics?.find((p) => p.text)?.text || "").replace(/^\/|\/$/g, "");
-    const meanings = (first.meanings ?? [])
-      .slice(0, 3)
-      .map((m) => `${m.partOfSpeech}. ${m.definitions[0]?.definition ?? ""}`);
-    return { word, ipa: ipa || undefined, meanings, source: "online" };
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export async function lookup(text: string): Promise<Lookup> {
   const word = cleanWord(text);
   if (!word) return { word: text, meanings: [], source: "none" };
@@ -130,7 +104,7 @@ export async function lookup(text: string): Promise<Lookup> {
       if (hit) return { ...hit, base: c };
     }
   } catch {
-    /* fall through to online */
+    /* no network fallback */
   }
-  return (await online(word)) ?? { word, meanings: [], source: "none" };
+  return { word, meanings: [], source: "none" };
 }

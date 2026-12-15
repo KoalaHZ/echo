@@ -1,4 +1,6 @@
 /** Everything the app remembers, kept in localStorage on the phone. */
+import { compact, validateData } from "./backup";
+import { replaceLocal } from "./replaceLocal";
 import { useCallback, useEffect, useState } from "react";
 import type { Accent, Engine } from "./speech";
 import type { SentenceItem } from "./bank";
@@ -40,6 +42,7 @@ export interface PracticeText {
   focus?: string;
   credit?: string;
   /** Spaced review after finishing the text: step 1, 2, 3 = review after 1, 3, 7 days; 4 = done. */
+  round?: number[];
   review?: { step: number; due: number };
 }
 
@@ -100,6 +103,19 @@ export interface Data {
 }
 
 const KEY = "echo-data-v1";
+const UNDO = KEY + "-undo";
+let unreadable = false;
+export function restoreProgress(data: Data) {
+  validateData(data);
+  replaceLocal([KEY], [JSON.stringify(compact(data))], UNDO);
+}
+export function undoRestore() {
+  const old = JSON.parse(localStorage.getItem(UNDO) ?? "null");
+  if (!Array.isArray(old) || old.length !== 1 || typeof old[0] !== "string") throw Error("没有还原点");
+  validateData(JSON.parse(old[0]));
+  replaceLocal([KEY], old, UNDO);
+  localStorage.removeItem(UNDO);
+}
 export const WORDS_TEXT_ID = "my-weak-words";
 export const MISTAKES_TEXT_ID = "my-mistakes";
 export const DAY = 24 * 3600 * 1000;
@@ -174,7 +190,7 @@ export function refreshBuiltins(stored: PracticeText[]): PracticeText[] {
     if (!b) continue; // retired built-in text
     seen.add(t.id);
     const same = b.body === t.body;
-    out.push({ ...b, pos: same ? t.pos : 0, best: same ? t.best : {}, review: same ? t.review : undefined, updated: t.updated });
+    out.push({ ...b, pos: same ? t.pos : 0, best: same ? t.best : {}, round: same ? t.round : undefined, review: same ? t.review : undefined, updated: t.updated });
   }
   // New texts are placed where they belong in the shipped order, before the user's own texts.
   for (const b of shipped) if (!seen.has(b.id)) out.push(b);
@@ -196,10 +212,13 @@ function load(): Data {
       if (d.settings.rate === 0.9) d.settings.rate = 1;
       d.migrated = 1;
     }
+    if (Array.isArray(d.texts) && d.texts.length && !d.texts.some(t=>t.id===d.currentId)) d.currentId=d.texts[0].id;
+    validateData(d);
     d.texts = refreshBuiltins(d.texts);
     if (!d.texts.some((t) => t.id === d.currentId)) d.currentId = d.texts[0]?.id ?? "";
     return d;
   } catch {
+    unreadable = true;
     return fresh();
   }
 }
@@ -211,21 +230,17 @@ export function today(): string {
 
 export function useData() {
   const [data, setData] = useState<Data>(load);
+  const [saveError, setSaveError] = useState("");
   useEffect(() => {
+    if (unreadable) { setSaveError("原记录无法读取，已停止自动覆盖。请在设置中恢复备份。"); return; }
     try {
-      // Built-in content ships with the app: store only progress for it, to keep storage small.
-      const slim = {
-        ...data,
-        texts: data.texts.map((t) => (t.builtin ? { ...t, items: undefined, body: t.body } : t)),
-      };
-      localStorage.setItem(KEY, JSON.stringify(slim));
-    } catch {
-      /* storage full or unavailable: keep working in memory */
-    }
+      localStorage.setItem(KEY, JSON.stringify(compact(data)));
+      setSaveError("");
+    } catch { setSaveError("记录尚未保存，请先在设置中导出备份，再检查存储空间。"); }
   }, [data]);
   const update = useCallback((fn: (d: Data) => Data) => setData((d) => fn(d)), []);
-  const reset = useCallback(() => setData(fresh()), []);
-  return { data, update, reset };
+  const reset = useCallback(() => { localStorage.removeItem(UNDO); localStorage.removeItem(KEY); unreadable = false; setData(fresh()); }, []);
+  return { data, update, reset, saveError };
 }
 
 export function newId(): string {
@@ -276,7 +291,21 @@ export function noteMistake(d: Data, item: { en: string; zh?: string; chunks?: n
   return { ...d, mistakes };
 }
 
-/** After the last sentence of a text is scored: start or advance its 1/3/7-day review. */
+/** A review requires a pass for every distinct sentence in THIS round. */
+export function noteRound(t: PracticeText, at: number, total: number, passed: boolean, now = Date.now()): PracticeText {
+  if (!t.builtin || at<0 || at>=total) return t;
+  if (!t.review) {
+    if (passed && Array.from({length: total},(_,i)=>i).every(i=>gradeValue(t.best[i]) >= 4))
+      return noteFinished(t, now);
+    return t;
+  }
+  if (!passed || t.review.due>now || t.review.step>3) return t;
+  const round = [...new Set([...(t.round ?? []), at])].filter(i=>i>=0 && i<total);
+  if (round.length < total) return {...t, round};
+  return {...noteFinished(t,now), round:[]};
+}
+
+/** Called only after the full round completes. */
 export function noteFinished(t: PracticeText, now = Date.now()): PracticeText {
   if (!t.review) return { ...t, review: { step: 1, due: now + REVIEW_DAYS[0] * DAY } };
   if (t.review.step > 3 || t.review.due > now) return t;

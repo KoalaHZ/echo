@@ -1,24 +1,19 @@
-name: Build Android APK
-
-# Runs on every push to main (except doc-only changes), or by hand from the Actions tab.
+name: Android verification
 on:
   push:
-    branches: [main]
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
+    branches: ['codex/android-safety-backup-1215']
   workflow_dispatch:
-
+  pull_request:
+    branches: [main]
 permissions:
-  contents: write # needed to publish the APK as a GitHub Release
-
+  contents: read
 concurrency:
-  group: android-apk
+  group: android-check-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   apk:
-    name: Build and publish APK
+    name: Build unsigned APK
     runs-on: ubuntu-latest
     timeout-minutes: 150 # the first run records the model voices (about an hour); later runs reuse them
     env:
@@ -27,6 +22,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@v5
@@ -69,21 +66,6 @@ jobs:
           python3 scripts/render_voices.py /tmp/sentences.json voice-cache public/voice /tmp/kokoro-int8-multi-lang-v1_0
           du -sh public/voice
 
-      - name: Save model voices for later builds
-        # Also after a failure, so clips already rendered are not lost.
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          before=$(cat /tmp/voices-before.txt 2>/dev/null || echo 0)
-          now=$(find voice-cache -name '*.ogg' 2>/dev/null | wc -l)
-          echo "clips before: $before, now: $now"
-          if [ "$now" -eq 0 ] || { [ "$now" -eq "$before" ] && [ "${{ steps.voices.outputs.changed }}" != "true" ]; }; then exit 0; fi
-          tar cf /tmp/voices.tar -C voice-cache .
-          gh release view voice-cache >/dev/null 2>&1 || gh release create voice-cache --prerelease --latest=false \
-            --title "Model voice cache" --notes "构建用的示范朗读缓存（Kokoro），不是安装包。"
-          gh release upload voice-cache /tmp/voices.tar --clobber
-
       - name: Build web app
         run: npm run build
 
@@ -93,31 +75,19 @@ jobs:
       - name: Download bundled speech engine and models
         run: bash scripts/fetch_models.sh
 
-      - name: Build signed APK
+      - name: Reject signing material and build unsigned
         working-directory: android
         run: |
+          if git ls-files | grep -Ei '\.(keystore|jks|p12|pk8)$'; then exit 1; fi
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          ./gradlew assembleRelease --no-daemon
+          test -s app/build/outputs/apk/release/app-release-unsigned.apk
 
-      - name: Rename APK
-        run: |
-          mkdir -p out
-          cp android/app/build/outputs/apk/release/app-release.apk "out/echo-${APP_VERSION_NAME}.apk"
-          ls -lh out
-
-      - name: Publish as GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "apk-${APP_VERSION_NAME}" "out/echo-${APP_VERSION_NAME}.apk" \
-            --title "Echo 跟读 ${APP_VERSION_NAME}" \
-            --notes "自动构建，来自提交 ${GITHUB_SHA::7}。在手机上点下面的 .apk 下载安装，会直接覆盖旧版本，练习记录保留。" \
-            --target "$GITHUB_SHA" --latest
-
-      - name: Keep only the 3 newest APK releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release list --limit 100 --json tagName,createdAt \
-            --jq '[.[] | select(.tagName | startswith("apk-"))] | sort_by(.createdAt) | reverse | .[3:] | .[].tagName' \
-          | while read -r tag; do gh release delete "$tag" --yes --cleanup-tag; done
+      - name: Save unsigned build for review
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: echo-unsigned-${{ github.run_number }}
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          retention-days: 3
+          if-no-files-found: error

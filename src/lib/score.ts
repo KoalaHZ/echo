@@ -22,6 +22,10 @@ export interface Score {
   heard: string;
   /** Words the recogniser heard that are not in the sentence. */
   extra: string[];
+  checks: string[];
+  passed: boolean;
+  needsReview: boolean;
+  coverage: number;
 }
 
 const HOMOPHONES = [
@@ -107,7 +111,16 @@ export function gradeFor(accuracy: number): { grade: string; band: Score["band"]
   return { grade, band, verdict: VERDICT[band] };
 }
 
-export function scoreAttempt(sentence: string, heard: string): Score {
+const keyTokens = new Set((
+  "not never no cannot cant wont dont doesnt didnt couldnt wouldnt shouldnt isnt arent wasnt werent havent hasnt hadnt mustnt " +
+  "up down rise rises rose rising fell fall falls falling drop drops dropped increase increased decrease decreased " +
+  "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen " +
+  "twenty thirty forty fifty sixty seventy eighty ninety hundred thousand million billion trillion point percent dollars dollar minus plus"
+).toLowerCase().split(" "));
+
+export function hasSpeech(heard: string) { return tokens(heard).length > 0; }
+
+export function scoreAttempt(sentence: string, heard: string, focus: number[] = []): Score {
   const display = words(sentence);
   const owner: number[] = [];
   const target: string[] = [];
@@ -117,7 +130,7 @@ export function scoreAttempt(sentence: string, heard: string): Score {
       owner.push(i);
     }),
   );
-  fixMoneyOrder(target);
+  fixMoneyOrder(target,owner);
   const heardTokens = tokens(heard);
   const state: WordStatus[] = new Array(target.length).fill("missed");
   const heardAt: (string | undefined)[] = new Array(target.length).fill(undefined);
@@ -142,7 +155,24 @@ export function scoreAttempt(sentence: string, heard: string): Score {
     if (heardAt[k] && state[k] !== "ok") w.heard = w.heard ? `${w.heard} ${heardAt[k]}` : heardAt[k];
   });
   const accuracy = target.length ? Math.max(0, credit / (target.length + 0.25 * extra.length)) : 0;
-  return { ...gradeFor(accuracy), accuracy, words: scored, heard, extra };
+  const checks = new Set<string>();
+  target.forEach((token,i)=>{
+    if (state[i] !== "ok" && (keyTokens.has(token) || keyTokens.has(heardAt[i] ?? "") || focus.includes(owner[i])))
+      checks.add(display[owner[i]]);
+  });
+  for (const t of extra) if (keyTokens.has(t)) checks.add("+" + t);
+  // Keep the transcript similarity visible independently of the pass gate.
+  const capped = checks.size > 0 && accuracy >= 0.72;
+  const grade = gradeFor(capped ? 0.66 : accuracy);
+  const coverage = target.length ? state.filter(x=>x==="ok" || x==="close").length / target.length : 0;
+  return { ...grade, verdict: checks.size ? "请核对" : grade.verdict, accuracy, words: scored, heard, extra,
+    passed: !checks.size && accuracy >= 0.78, needsReview: checks.size > 0 || accuracy < 0.58,
+    checks:[...checks], coverage };
+}
+
+export function estimatedWpm(heard:string, seconds?:number) {
+  const count = words(heard).filter(w=>tokenize(w).length>0).length;
+  return count && seconds && seconds>3 ? Math.round(60*count/seconds) : undefined;
 }
 
 /** Comparison tokens of a display word, for the weak-words list. */

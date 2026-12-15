@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Tab } from "../App";
 import { Icon } from "../Icon";
-import { scoreAttempt, wordKey, type Score } from "../lib/score";
+import { hasSpeech, scoreAttempt, wordKey, type Score } from "../lib/score";
 import {
   cancelListening,
   lastRoute,
@@ -18,7 +18,7 @@ import {
   gradeValue,
   MISTAKES_TEXT_ID,
   WORDS_TEXT_ID,
-  noteFinished,
+  noteRound,
   noteMistake,
   sentencesOf,
   today,
@@ -68,6 +68,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   const [showFocus, setShowFocus] = useState(true);
   const mode = listenMode();
   const first = useRef(true);
+  const recordingId = useRef(0);
   /** Bumped to cancel whatever auto or whole-text run is in progress. */
   const runId = useRef(0);
   /** Set when the next sentence change comes from a run, so autoplay must stay quiet. */
@@ -86,6 +87,9 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   useEffect(() => (sheet ? onBack(() => setSheet(null)) : undefined), [sheet]);
   useEffect(() => () => {
     runId.current++;
+    recordingId.current++;
+    void cancelListening();
+    void stopSpeaking();
   }, []);
 
   // Prepare this sentence and the next one with the built-in voice, so playback starts at once.
@@ -122,7 +126,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       cancelListening();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sentence, text?.id]);
+  }, [sentence, text?.id, pos]);
 
   // Leaving the text stops any run.
   useEffect(() => stopRun, [text?.id]);
@@ -142,7 +146,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
     s === "slow" ? Math.max(0.5, settings.rate * 0.7) : s === "fast" ? Math.min(1.6, settings.rate * 1.15) : settings.rate;
 
   async function play(kind: Speed) {
-    if (phase === "listening") return;
+    if (phase === "listening" || phase === "processing") return;
     setNotice("");
     setPlaying(kind);
     await say(sentence, rateFor(kind));
@@ -153,6 +157,9 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
     if (!text?.bank || loadingBatch) return;
     setLoadingBatch(true);
     try {
+      recordingId.current++;
+      stopRun();
+      await cancelListening();
       await openBank(data, update, text.bank.topic, text.bank.level, text.title, true);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -164,6 +171,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
 
   function goTo(i: number, quiet = false) {
     if (!text || i < 0 || i >= sentences.length) return;
+    recordingId.current++;
     if (!quiet) stopRun();
     stopSpeaking();
     cancelListening();
@@ -178,12 +186,11 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   }
 
   function finish(heard: string): Score {
-    const s = scoreAttempt(sentence, heard);
+    const s = scoreAttempt(sentence, heard, text?.track === "sounds" ? item?.chunks : undefined);
     setScore(s);
     setPhase("result");
     const textId = text!.id;
     const at = pos;
-    const last = at >= sentences.length - 1;
     const it = item ?? { en: sentence };
     update((d) => {
       const wordsMap = { ...d.words };
@@ -203,14 +210,11 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         days: { ...d.days, [day]: { attempts: ds.attempts + 1, accuracySum: ds.accuracySum + s.accuracy } },
         texts: d.texts.map((t) => {
           if (t.id !== textId) return t;
-          let u = gradeValue(s.grade) > gradeValue(t.best[at]) ? { ...t, best: { ...t.best, [at]: s.grade } } : t;
-          // Schedule reviews once the text has really been worked through (all but one sentence scored).
-          const scored = Object.keys(u.best).filter((k) => Number(k) < sentences.length).length;
-          if (last && t.builtin && scored >= sentences.length - 1) u = noteFinished(u);
-          return u;
+          const u = gradeValue(s.grade) > gradeValue(t.best[at]) ? { ...t, best: { ...t.best, [at]: s.grade } } : t;
+          return noteRound(u, at, sentences.length, s.passed);
         }),
       };
-      if (textId !== WORDS_TEXT_ID) next = noteMistake(next, it, s.band, textId === MISTAKES_TEXT_ID ? "错句本" : text!.title);
+      if (textId !== WORDS_TEXT_ID) next = noteMistake(next, it, s.needsReview ? 2 : s.passed ? 4 : 3, textId === MISTAKES_TEXT_ID ? "错句本" : text!.title);
       return next;
     });
     return s;
@@ -218,7 +222,9 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
 
   /** Record one attempt and score it. Resolves with null when cancelled or failed. */
   async function record(): Promise<Score | null> {
+    const current = ++recordingId.current;
     await stopSpeaking();
+    if (current !== recordingId.current) return null;
     setPlaying(null);
     setScore(null);
     setPartial("");
@@ -230,18 +236,21 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         settings.accent,
         settings.preferOffline,
         {
-          onPartial: setPartial,
-          onLevel: setLevel,
-          onState: (s) => s === "processing" && setPhase("processing"),
+          onPartial: x=>{if(current===recordingId.current) setPartial(x);},
+          onLevel: x=>{if(current===recordingId.current) setLevel(x);},
+          onState: (s) => current===recordingId.current && s === "processing" && setPhase("processing"),
         },
         sentence,
       );
+      if (current !== recordingId.current) return null;
+      if (!hasSpeech(heard)) throw Error("没听清，请重新跟读。本次不计分。");
       const s = finish(heard);
       setHasRecording(lastRoute?.route === "builtin");
       if (lastRoute && lastRoute.lang !== settings.accent)
         setNotice(`这台手机不能用${settings.accent === "en-GB" ? "英音" : "美音"}识别，已自动改用美音识别。`);
       return s;
     } catch (e) {
+      if (current !== recordingId.current) return null;
       if (e instanceof ListenError && e.code === "CANCELLED") {
         setPhase("idle");
         return null;
@@ -280,12 +289,17 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         return;
       }
       tries++;
-      if (s.band >= 4 || tries >= 3) {
-        await sleep(s.band >= 4 ? 1100 : 1600);
+      if (!s.passed && tries >= 3 && s.checks.length) {
+        stopRun();
+        setNotice("关键内容需要核对。可以回听、重试，或手动跳过。");
+        return;
+      }
+      if (s.passed || tries >= 3) {
+        await sleep(s.passed ? 1100 : 1600);
         if (runId.current !== id) return;
         if (isLast) {
           stopRun();
-          setNotice("这篇跟读完了。可以点「整篇连读」把全文连起来读一遍。");
+          setNotice(s.passed ? "本轮练习已结束，可回听核对。" : "已尝试三次，本句仍需复练。");
           return;
         }
         goTo(pos + 1, true);
@@ -297,6 +311,8 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
 
   function toggleAuto() {
     if (run === "auto") {
+      recordingId.current++;
+      setPhase("idle");
       stopRun();
       stopSpeaking();
       cancelListening();
@@ -320,7 +336,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       return;
     }
     stopRun();
-    if (phase === "listening") await cancelListening();
+    if (phase === "listening" || phase === "processing") { recordingId.current++; await cancelListening(); setPhase("idle"); }
     const id = ++runId.current;
     setRun("all");
     const start = pos;
@@ -368,7 +384,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         <button className="title-btn" onClick={() => go("texts")}>
           <span className="title">{text.title}</span>
           <span className="sub">
-            {text.bank ? `第 ${text.bank.batch} 组 · ` : ""}第 {pos + 1} / {sentences.length} 句 · 已练 {done} 句
+            {text.bank ? `第 ${text.bank.batch} 组 · ` : ""}第 {pos + 1} / {sentences.length} 句 · {text.review && text.review.step <= 3 && text.review.due<=Date.now() ? "本轮通过 " + (text.round?.length ?? 0) : "已练 " + done} 句
           </span>
         </button>
         <span className="accent-chip">{settings.accent === "en-US" ? "美音" : "英音"}</span>
@@ -383,7 +399,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
           <button
             key={i}
             className={`dot band-${text.best[i] ? text.best[i][0] : "x"}${i === pos ? " cur" : ""}`}
-            onClick={() => goTo(i)}
+            onClick={() => { if (i !== pos) goTo(i); }}
             aria-label={`第 ${i + 1} 句`}
           />
         ))}
@@ -452,7 +468,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         <button className={`chip${run === "all" ? " on" : ""}`} onClick={playAll}>
           <Icon name={run === "all" ? "stop" : "headphones"} size={16} /> {run === "all" ? "停止" : "整篇连播"}
         </button>
-        <button className={`chip${run === "auto" ? " on" : ""}`} onClick={toggleAuto}>
+        <button disabled={phase === "processing" && run !== "auto"} className={`chip${run === "auto" ? " on" : ""}`} onClick={toggleAuto}>
           <Icon name={run === "auto" ? "stop" : "auto"} size={16} /> {run === "auto" ? "停止自动" : "自动跟读"}
         </button>
         {canReadAll && (
@@ -461,6 +477,9 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
             onClick={() => {
               stopRun();
               stopSpeaking();
+              recordingId.current++;
+              void cancelListening();
+              setPhase("idle");
               setReadAll(true);
             }}
           >
@@ -501,7 +520,9 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
               <span className="label">识别到</span>
               <p>{score.heard || "（没有听到内容）"}</p>
               {score.extra.length > 0 && <p className="extra">多说了：{score.extra.join(", ")}</p>}
-              {score.band < 3 && text.id !== MISTAKES_TEXT_ID && <p className="extra">已放进错句本，明天提醒你复习。</p>}
+              <p className="note">文本匹配 {Math.round(score.accuracy*100)}% · {score.passed ? "本句通过" : "建议再练"}</p>
+              {score.checks.length>0 && <p className="extra">请回听核对关键内容：{score.checks.join(" · ")}。尚未通过。</p>}
+              {score.needsReview && text.id !== WORDS_TEXT_ID && text.id !== MISTAKES_TEXT_ID && <p className="extra">已放进错句本，明天提醒你复习。</p>}
             </div>
           </div>
         )}
@@ -524,7 +545,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
           className="typed"
           onSubmit={(e) => {
             e.preventDefault();
-            finish(typed);
+            if (hasSpeech(typed)) finish(typed); else setNotice("请先输入练习内容。");
           }}
         >
           <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="电脑预览：输入你读出的句子" />
@@ -546,7 +567,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
             <Icon name={phase === "listening" ? "stop" : phase === "result" || phase === "error" ? "redo" : "mic"} size={34} />
           </button>
           <button
-            className={`round${phase === "result" && score && score.band >= 4 ? " go" : ""}`}
+            className={`round${phase === "result" && score && score.passed ? " go" : ""}`}
             onClick={() => (isLast && text.bank ? nextBatch() : goTo(pos + 1))}
             disabled={(isLast && !text.bank) || loadingBatch}
             aria-label={isLast && text.bank ? "下一组" : "下一句"}

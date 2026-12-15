@@ -41,6 +41,7 @@ export default function App() {
   return (
     <div className="app">
       <main className="screen">
+        {store.saveError && <p role="alert" className="error">{store.saveError}</p>}
         {tab === "practice" && <Practice store={store} go={setTab} />}
         {tab === "texts" && <Texts store={store} go={setTab} />}
         {tab === "words" && <Words store={store} go={setTab} />}

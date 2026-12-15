@@ -72,7 +72,9 @@ public class OfflineSpeech {
     private volatile boolean recording;
     private volatile boolean stopRequested;
     private volatile boolean cancelRequested;
-    private float[] lastRecording;
+    private final java.util.concurrent.atomic.AtomicLong session = new java.util.concurrent.atomic.AtomicLong();
+    private volatile float[] lastRecording;
+    public void forgetRecording() { lastRecording = null; }
 
     public OfflineSpeech(Context ctx) {
         this.ctx = ctx.getApplicationContext();
@@ -272,8 +274,9 @@ public class OfflineSpeech {
         }
     }
 
-    public void deleteSaved(String name) {
-        new File(savedDir(), safeName(name) + ".wav").delete();
+    public boolean deleteSaved(String name) {
+        File f = new File(savedDir(), safeName(name) + ".wav");
+        return !f.exists() || f.delete();
     }
 
     public boolean hasRecording() {
@@ -358,6 +361,7 @@ public class OfflineSpeech {
             return;
         }
         stopPlayback();
+        final long id = session.incrementAndGet();
         stopRequested = false;
         cancelRequested = false;
         recording = true;
@@ -415,12 +419,11 @@ public class OfflineSpeech {
                         } else if (frames > 7000 / 30) break; // nothing said in 7 s
                     } else {
                         quiet = rms < keep ? quiet + 1 : 0;
-                        if (quiet >= 1800 / 30) break; // 1.8 s of silence: learners pause mid-sentence
+                        if (quiet >= (maxSeconds >= 30 ? 3600 : 1800) / 30) break;
                     }
                 }
                 rec.stop();
-                recording = false;
-                if (cancelRequested) {
+                if (cancelRequested || session.get()!=id) {
                     done.fail("cancelled");
                     return;
                 }
@@ -430,7 +433,9 @@ public class OfflineSpeech {
                     done.ok("");
                     return;
                 }
-                float[] speech = Arrays.copyOfRange(all, speechStart, n);
+                // Preserve pauses inside the reading. Exclude the trailing wait from playback and WPM.
+                int end = Math.max(speechStart + 1, n - Math.max(0, quiet - 4) * frame);
+                float[] speech = Arrays.copyOfRange(all, speechStart, end);
                 lastRecording = speech;
                 final float[] padded = new float[speech.length + MIC_RATE * 6 / 10];
                 System.arraycopy(speech, 0, padded, MIC_RATE / 10, speech.length);
@@ -441,7 +446,8 @@ public class OfflineSpeech {
                         s = recognizer.createStream();
                         s.acceptWaveform(padded, MIC_RATE);
                         recognizer.decode(s);
-                        done.ok(recognizer.getResult(s).getText().trim());
+                        if (session.get()!=id) done.fail("cancelled");
+                        else done.ok(recognizer.getResult(s).getText().trim());
                     } catch (Throwable t) {
                         done.fail("内置识别出错：" + t.getMessage());
                     } finally {
@@ -449,7 +455,6 @@ public class OfflineSpeech {
                     }
                 });
             } catch (Throwable t) {
-                recording = false;
                 done.fail(t.getMessage() != null ? t.getMessage() : "录音出错");
             } finally {
                 if (rec != null) rec.release();
@@ -464,6 +469,7 @@ public class OfflineSpeech {
     }
 
     public void cancel() {
+        session.incrementAndGet();
         cancelRequested = true;
         stopPlayback();
     }

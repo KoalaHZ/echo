@@ -69,6 +69,11 @@ function numberWords(n: number): string[] {
     const rest = n % 100;
     return [ONES[Math.floor(n / 100)], "hundred", ...(rest ? numberWords(rest) : [])];
   }
+  for (const [scale,label] of [[1e9,"billion"],[1e6,"million"],[1000,"thousand"]] as const) {
+    if (n >= scale && Number.isSafeInteger(n)) {
+      return [...numberWords(Math.floor(n/scale)), label, ...(n%scale ? numberWords(n%scale) : [])];
+    }
+  }
   return [String(n)];
 }
 
@@ -115,7 +120,7 @@ export function tokenize(word: string): string[] {
     }
     const clean = piece.replace(/[^a-z0-9']/g, "").replace(/'/g, "");
     if (!clean) continue;
-    if (/^\d+$/.test(clean) && clean.length <= 3) {
+    if (/^\d+$/.test(clean) && clean.length <= 12 && (clean.length===1 || clean[0]!=="0")) {
       out.push(...numberWords(Number(clean)));
       continue;
     }
@@ -125,9 +130,12 @@ export function tokenize(word: string): string[] {
 }
 
 /** "$1.2 million" tokenizes word by word as "… dollars million": put the scale word first, as it is said. */
-export function fixMoneyOrder(t: string[]): string[] {
+export function fixMoneyOrder(t: string[], owner?: number[]): string[] {
   for (let i = 0; i + 1 < t.length; i++)
-    if (t[i] === "dollars" && /^(thousand|million|billion)$/.test(t[i + 1])) [t[i], t[i + 1]] = [t[i + 1], t[i]];
+    if (t[i] === "dollars" && /^(thousand|million|billion)$/.test(t[i + 1])) {
+      [t[i], t[i + 1]] = [t[i + 1], t[i]];
+      if (owner) [owner[i],owner[i+1]] = [owner[i+1],owner[i]];
+    }
   return t;
 }
 

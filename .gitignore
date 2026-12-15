@@ -4,3 +4,14 @@ dist/
 .DS_Store
 public/voice/
 voice-cache/
+
+# Keep release keys, signing lineage and local configuration off Git.
+*.jks
+*.keystore
+*.p12
+*.pem
+*.pk8
+*.lineage
+keystore.properties
+signing.properties
+*.idsig

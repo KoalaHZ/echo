@@ -52,7 +52,11 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
   }
 
   function choose(id: string) {
-    update((d) => ({ ...d, currentId: id }));
+    update((d) => ({ ...d, currentId: id, texts:d.texts.map(t=>{
+      if (t.id!==id || !t.review || t.review.step>3 || t.review.due>Date.now()) return t;
+      const pos=sentencesOf(t,d.settings.splitLong).findIndex((_,i)=>!t.round?.includes(i));
+      return {...t,pos:Math.max(0,pos)};
+    }) }));
     go("practice");
   }
 
@@ -234,7 +238,7 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
       return t ? { tr, t } : null;
     })
     .filter((x): x is { tr: Track; t: PracticeText } => !!x);
-  const weeklyDone = data.readings.some((r) => r.textId === WEEKLY_TEXT_ID && now - r.date < 7 * DAY);
+  const weeklyDone = data.readings.some((r) => r.saved && r.textId === WEEKLY_TEXT_ID && now - r.date < 7 * DAY);
   const readings = data.readings.filter((r) => r.saved).slice().reverse();
 
   return (
@@ -252,7 +256,7 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
           <button className="today-row" onClick={openMistakes}>
             <span>
               <b>错句本</b>
-              <small>{due.length ? "低于 3 分的句子，隔 1、3、7 天复习" : `共 ${mistakeCount} 句，明天起按时提醒`}</small>
+              <small>{due.length ? "关键错误或低于 3 分的句子，隔 1、3、7 天复习" : `共 ${mistakeCount} 句，明天起按时提醒`}</small>
             </span>
             <em className={due.length ? "" : "ok"}>{due.length ? `${due.length} 句待复习` : "今天已清"}</em>
           </button>
@@ -354,7 +358,7 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
       {readingError && <p className="error">{readingError}</p>}
       {readings.length > 0 && (
         <ul className="readings">
-          {readings.slice(0, 20).map((r) => (
+          {readings.map((r) => (
             <li key={r.id}>
               <span>
                 {new Date(r.date).toLocaleDateString()} · {r.grade} 分{r.wpm ? ` · ${r.wpm} 词/分钟` : ""}
@@ -379,8 +383,9 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
               <button
                 className="icon-btn"
                 aria-label="删除"
-                onClick={() => {
-                  deleteSaved(r.id);
+                onClick={async () => {
+                  if (!confirm("确认删除这段录音？")) return;
+                  try { await deleteSaved(r.id); } catch { setReadingError("录音删除失败，记录已保留"); return; }
                   update((d) => ({ ...d, readings: d.readings.filter((x) => x.id !== r.id) }));
                 }}
               >

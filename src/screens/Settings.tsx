@@ -1,6 +1,8 @@
+import Backups, { files } from "../Backups";
 import { useEffect, useState } from "react";
 import {
   diagnose,
+  forgetRecording,
   isNative,
   listen,
   openVoiceInstall,
@@ -70,7 +72,7 @@ export default function SettingsScreen({ store }: { store: Store }) {
             </button>
           ))}
         </div>
-        <p className="note">朗读和识别都用这个口音。</p>
+        <p className="note">切换示范口音。内置英文识别共用同一个模型。</p>
       </section>
 
       {isNative && (
@@ -224,22 +226,27 @@ export default function SettingsScreen({ store }: { store: Store }) {
         </details>
       </section>
 
+      {isNative && <Backups data={data} />}
       <section className="group about">
         <h2>关于</h2>
         <p>
-          Echo 跟读：听句子 → 跟读 → 打分 0–5，并标出要练的词。识别和朗读都用手机自带的语音引擎；装了离线语音包就在手机本地识别，没装时手机的识别服务可能会联网。本应用不收集任何数据。
+          Echo 跟读：听句子 → 跟读 → 打分 0–5，并标出要练的词。默认使用内置离线引擎和本地词典。切换到系统语音服务后可能联网。
         </p>
         <p className="note">
           评分看的是"识别出的词是否和原句一致"，能发现读错、漏读的词，但不能像音素级评分那样细评口音。练习方式参考了开源项目
           Mimora（MIT 许可）。句库例句与翻译来自词光 Word Atlas（designfuchen/word-atlas），按 CC BY 4.0 许可使用。
         </p>
         {confirmReset ? (
-          <button className="btn danger" onClick={() => (reset(), setConfirmReset(false))}>
-            确认清空全部数据
+          <button className="btn danger" onClick={async () => {
+            setConfirmReset(false);
+            try { if (isNative) { await files.clearAudio(); await forgetRecording(); } reset(); }
+            catch { alert("清理未完成，请检查设备空间并重试"); }
+          }}>
+            确认清空学习记录、还原点和全部录音
           </button>
         ) : (
           <button className="btn ghost" onClick={() => setConfirmReset(true)}>
-            清空全部数据
+            清空学习记录和录音
           </button>
         )}
       </section>

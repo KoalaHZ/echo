@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { onBack } from "./lib/back";
 import { Icon } from "./Icon";
-import { scoreAttempt, type Score } from "./lib/score";
+import { estimatedWpm, hasSpeech, scoreAttempt, type Score } from "./lib/score";
 import {
   cancelListening,
   lastRoute,
@@ -56,6 +56,7 @@ export default function ReadAll({
   const previous = data.readings.filter((r) => r.textId === text.id && r.id !== lastId).slice(-3).reverse();
   const modelRun = useRef(0);
   const closeRef = useRef<() => void>(() => {});
+  useEffect(()=>()=>{modelRun.current++; void cancelListening(); void stopSpeaking();},[]);
   useEffect(() => onBack(() => closeRef.current()), []);
   const mode = listenMode();
 
@@ -81,9 +82,12 @@ export default function ReadAll({
   }
 
   function done(heard: string) {
+    if (!hasSpeech(heard)) {
+      setPhase("error"); setError("没有听清，本次不计分。请重试。"); return;
+    }
     const s = scoreAttempt(full, heard);
     const seconds = lastRoute?.duration;
-    const wpm = seconds && seconds > 3 ? Math.round((total / seconds) * 60) : undefined;
+    const wpm = estimatedWpm(heard,seconds);
     setScore(s);
     setStats({ seconds, wpm });
     setPhase("result");
@@ -103,14 +107,14 @@ export default function ReadAll({
       const ds = d.days[day] ?? { attempts: 0, accuracySum: 0 };
       return {
         ...d,
-        readings: [...d.readings, entry].slice(-60),
+        readings: [...d.readings, entry].filter((r,i,all)=>r.saved || i>=all.length-60),
         days: { ...d.days, [day]: { attempts: ds.attempts + 1, accuracySum: ds.accuracySum + s.accuracy } },
       };
     });
     setSavedId(null);
     setSaveNote("");
     setLastId(entry.id);
-    if (weekly && lastRoute?.route === "builtin") keep(entry.id);
+    if (weekly && lastRoute?.route === "builtin" && s.coverage>=0.8) void keep(entry.id);
   }
 
   async function keep(id: string) {
@@ -130,8 +134,9 @@ export default function ReadAll({
       await stopListening();
       return;
     }
-    modelRun.current++;
+    const run=++modelRun.current;
     await stopSpeaking();
+    if (run!==modelRun.current) return;
     setScore(null);
     setError("");
     setPartial("");
@@ -144,9 +149,11 @@ export default function ReadAll({
         text.title,
         Math.min(115, Math.max(30, Math.round(total * 0.75) + 15)),
       );
+      if (run!==modelRun.current) return;
       setCanReplay(lastRoute?.route === "builtin");
       done(heard);
     } catch (e) {
+      if (run!==modelRun.current) return;
       if (e instanceof ListenError && e.code === "CANCELLED") {
         setPhase("idle");
         return;
@@ -188,10 +195,11 @@ export default function ReadAll({
       </header>
       <p className="lead">
         {weekly
-          ? "每周读一次这段固定文字，录音会自动保存。几周后回听，对比进步。"
+          ? "内置引擎下，文本覆盖达到 80% 会自动保存每周录音。"
           : "逐句练熟后，把全文一口气读下来：不停顿、不回读，像在讲话。"}
         {systemEngine && " 手机系统识别遇到停顿会提前结束，整篇连读建议在设置里改用内置引擎。"}
       </p>
+      {phase==="result" && score && score.checks.length>0 && <p className="error">请回听核对：{score.checks.join(" · ")}</p>}
       <section className={`card readall-text${phase === "listening" ? " live" : ""}`}>
         <p>
           {shown.map((w, i) => (
@@ -212,12 +220,12 @@ export default function ReadAll({
           </div>
           <div className="heard">
             <p className="stat-line">
-              准确 {Math.round(score.accuracy * 100)}%
-              {stats.wpm ? ` · 语速 ${stats.wpm} 词/分钟` : ""}
+              文本匹配 {Math.round(score.accuracy * 100)}% · 覆盖 {Math.round(score.coverage * 100)}%
+              {stats.wpm ? ` · 估计语速 ${stats.wpm} 词/分钟` : ""}
               {stats.seconds ? ` · ${Math.round(stats.seconds)} 秒` : ""}
             </p>
             <p className="note">
-              {stats.wpm
+              {score.coverage < 0.8 ? "覆盖不足，暂不评价快慢。本次不会自动保存为每周录音。" : stats.wpm
                 ? stats.wpm < 100
                   ? "语速偏慢：先把每句练到 4 分，再试着把句子连起来。"
                   : stats.wpm > 170
@@ -231,7 +239,7 @@ export default function ReadAll({
                   <Icon name="speaker" size={16} /> 我的录音
                 </button>
               )}
-              {canReplay && !weekly && !savedId && (
+              {canReplay && !savedId && (!weekly || score.coverage<0.8 || saveNote) && (
                 <button className="btn ghost" onClick={() => keep(lastId)}>
                   <Icon name="check" size={16} /> 保存录音
                 </button>

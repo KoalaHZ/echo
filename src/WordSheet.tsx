@@ -60,7 +60,7 @@ export default function WordSheet({
                 ))}
               </ul>
             ) : (
-              <p className="sheet-loading">没有查到这个词{info.source === "none" ? "（离线词典没有收录，联网后可再试）" : ""}。</p>
+              <p className="sheet-loading">没有查到这个词{info.source === "none" ? "（离线词典没有收录）" : ""}。</p>
             )}
             {info.source === "online" && <p className="note">来自在线词典（英文释义）</p>}
           </>

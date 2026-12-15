@@ -1,0 +1,60 @@
+import type { Data } from "./store";
+
+const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const str = (v: unknown): v is string => typeof v === "string";
+const n = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
+const count = (v: unknown): v is number => n(v) && Number.isSafeInteger(v);
+const map = (v: unknown, valid: (x: unknown) => boolean) =>
+  obj(v) && Object.entries(v).every(([k, x]) => !["__proto__", "constructor", "prototype"].includes(k) && valid(x));
+const item = (v: unknown) => obj(v) && str(v.en) && [v.zh,v.word,v.ref].every(x => x === undefined || str(x)) &&
+  (v.chunks === undefined || (Array.isArray(v.chunks) && v.chunks.every(count)));
+const grade = (v: unknown) => str(v) && /^[0-5][+-]?$/.test(v);
+
+export function validateData(d: unknown): asserts d is Data {
+  const fail = () => { throw Error("记录缺失或格式不符合，已停止恢复"); };
+  if (!obj(d) || d.version !== 1 || !obj(d.settings) || !str(d.currentId) ||
+      !Array.isArray(d.texts) || !d.texts.length || !Array.isArray(d.readings)) throw Error("数据格式不支持");
+  const s = d.settings;
+  if (!str(s.accent) || !str(s.engine) || !["en-US","en-GB"].includes(s.accent) || !["builtin","system"].includes(s.engine) ||
+      !n(s.rate) || s.rate < 0.4 || s.rate > 2 ||
+      !["autoPlay","splitLong","preferOffline","showZh","marks","modelVoice"].every(k=>typeof s[k]==="boolean")) fail();
+  const ids = new Set<string>();
+  for (const t of d.texts) {
+    if (!obj(t) || !str(t.id) || !t.id || ids.has(t.id) || !str(t.title) || !str(t.body) ||
+        !count(t.pos) || !map(t.best,grade) || !n(t.updated) ||
+        [t.focus,t.credit,t.track].some(x=>x!==undefined && !str(x)) ||
+        (t.builtin !== undefined && typeof t.builtin !== "boolean") ||
+        (t.items !== undefined && (!Array.isArray(t.items) || !t.items.every(item))) ||
+        (t.review !== undefined && (!obj(t.review) || !count(t.review.step) || !n(t.review.due))) ||
+        (t.round !== undefined && (!Array.isArray(t.round) || !t.round.every(count))) ||
+        (t.bank !== undefined && (!obj(t.bank) || !str(t.bank.topic) || !Number.isInteger(t.bank.level) || !count(t.bank.batch)))) throw Error("文本记录无效");
+    ids.add(t.id);
+  }
+  if (!ids.has(d.currentId) || !map(d.days, v=>obj(v) && count(v.attempts) && n(v.accuracySum)) ||
+      !map(d.words, v=>obj(v) && str(v.word) && count(v.seen) && count(v.miss) && n(v.last)) ||
+      !map(d.bankCursor,count) || !map(d.mistakes, v=>obj(v) && item(v) && str(v.from) && str(v.key) && n(v.added) && n(v.due) && count(v.step) && count(v.misses))) fail();
+  const seen = new Set<string>();
+  for (const r of d.readings) {
+    if (!obj(r) || !str(r.id) || !/^r[a-z0-9]{1,64}$/.test(r.id) || seen.has(r.id) ||
+        !str(r.textId) || !str(r.title) || !grade(r.grade) || !n(r.date) || !n(r.accuracy) ||
+        typeof r.saved !== "boolean" || (r.wpm !== undefined && !n(r.wpm)) ||
+        (r.seconds !== undefined && !n(r.seconds))) throw Error("录音记录无效");
+    seen.add(r.id);
+  }
+}
+
+export function compact(d: Data) {
+  return {...d, texts:d.texts.map(t=>t.builtin ? {...t,items:undefined} : t)};
+}
+export function pack(d: Data, includeAudio: boolean) {
+  const data = compact(d);
+  if (!includeAudio) data.readings = data.readings.map(r=>({...r,saved:false}));
+  validateData(data);
+  return JSON.stringify({app:"echo",version:1,exported:Date.now(),data});
+}
+export function unpack(raw: string): Data {
+  const doc: unknown = JSON.parse(raw);
+  if (!obj(doc) || doc.app !== "echo" || doc.version !== 1 || !n(doc.exported)) throw Error("请选择 Echo 备份");
+  validateData(doc.data);
+  return doc.data;
+}

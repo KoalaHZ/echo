@@ -52,6 +52,7 @@ interface EchoSpeechPlugin {
   }>;
   saveRecording(o: { name: string }): Promise<void>;
   playSaved(o: { name: string }): Promise<void>;
+  forgetRecording(): Promise<void>;
   deleteSaved(o: { name: string }): Promise<void>;
   stop(): Promise<void>;
   cancel(): Promise<void>;
@@ -280,6 +281,10 @@ export async function playSaved(name: string): Promise<void> {
   }
 }
 
+export async function forgetRecording(): Promise<void> {
+  if (isNative) await EchoSpeech.forgetRecording();
+}
+
 export async function deleteSaved(name: string): Promise<void> {
-  if (isNative) await EchoSpeech.deleteSaved({ name }).catch(() => null);
+  if (isNative) await EchoSpeech.deleteSaved({ name });
 }

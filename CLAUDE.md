@@ -15,18 +15,18 @@
   - `lib/modelVoice.ts` + `lib/voicekey.ts`：内置句子的 Kokoro 示范录音（`public/voice/{us,gb}/<key>.ogg` + `index.json`，构建时生成，不入库），用 `<audio>` 播放，变速不变调；没有录音的句子回退到 Piper。key 的算法和 `scripts/render_voices.py` 必须一致
   - `samples.ts`：基础练习文本（原创，无中文）
   - `lib/bank.ts` + `lib/bankActions.ts`：雅思句库，14,589 句带中文翻译，19 个主题 × A1–C2；每次 10 句，游标存在 `data.bankCursor`，不重复。数据在 `public/bank/`，由 `scripts/build_bank.py <word-atlas 目录>` 从词光数据生成（CC BY 4.0，需保留署名，设置页"关于"里有）
-  - `lib/dict.ts` + `WordSheet.tsx`：点句子里的词弹出音标和中文释义。离线词典 `public/dict.json`（6 万词 + 3 万词形，约 5 MB），由 `scripts/build_dict.py <ECDICT 目录>` 从 ECDICT（MIT）生成；查不到时联网查 dictionaryapi.dev（英文释义）。卡片里可"加入易错词"（`WeakWord.star`）
+  - `lib/dict.ts` + `WordSheet.tsx`：点句子里的词弹出音标和中文释义。离线词典 `public/dict.json`（6 万词 + 3 万词形，约 5 MB），由 `scripts/build_dict.py <ECDICT 目录>` 从 ECDICT（MIT）生成；查词仅在本地进行。卡片里可"加入易错词"（`WeakWord.star`）
   - `screens/`：跟读 / 文本 / 易错词 / 设置。跟读页：默认常速，慢速/稍快按需；整篇连播、自动跟读（≥4 分自动下一句，最多 3 次）、整篇连读；底部按钮栏 sticky（`.dock`），长句自动缩小字号。文本页顶部「今天练什么」（错句本、到期复习、各主线下一篇、每周录音）
 - 安卓外壳：Capacitor 9，`capacitor.config.json`（appId `com.hz.echo`），`android/`
   - 自写插件 `EchoSpeechPlugin.java`（在 `MainActivity` 里 registerPlugin）：每次调用带 `engine`
     - `builtin`（默认）→ `OfflineSpeech.java`：APK 内置 sherpa-onnx 1.13.8（**不要升到 2.x**：2.x 去掉了 espeak 前端，Piper/Kokoro 会跳过词典外的词和数字）。识别 NVIDIA Parakeet TDT 0.6B v2 int8（transducer；2026-12 实测合成语音错误率 1.8%，原 Moonshine tiny 8.5%；自己用 AudioRecord 录 16 kHz，能量阈值判断说完，停顿 1.8 秒结束），朗读 Piper en_US-lessac / en_GB-alba int8，espeak-ng-data 首次运行复制到 filesDir。可回放自己的录音（playRecording），朗读有缓存和 prefetch
     - `system` → 手机自带 TTS（默认引擎→Google TTS，口音回退）+ SpeechRecognizer 路线链（默认→其他服务→本机→系统弹窗），记住可用路线；诊断 `diagnose()`
   - 模型和 AAR 不入库，构建前由 `scripts/fetch_models.sh` 下载（CI 已包含）；只打包 arm64-v8a；APK 约 700 MB（识别模型 630 MB）
-  - 签名 `android/app/echo.keystore`（密码在 `android/app/build.gradle`）。不要更换，否则手机上无法覆盖安装、练习记录会丢失
+- 发布签名在受信任设备上完成，参见 ANDROID_RELEASE.md。禁止提交密钥和密码。
 
 ## 构建与发布
-- `.github/workflows/android.yml`：push 到 main 自动跑测试、构建签名 APK，发布为 GitHub Release（`apk-1.0.<run_number>`），只保留最新 3 个 `apk-*`
-- 示范人声：CI 用 `scripts/list_sentences.ts` 列出所有内置句子，从 `voice-cache` 预发布版下载已录好的 `voices.tar`，只给新增/改动的句子用 Kokoro（af_heart sid 3 / bf_emma sid 21）补录，再传回 `voice-cache`。不要删 `voice-cache` 这个 release，否则下次构建要重录约一小时
+- Android CI 仅做验证和手动生成未签名产物，不自动发布。
+- 示范人声：CI 用 `scripts/list_sentences.ts` 列出所有内置句子，从 `voice-cache` 预发布版下载已录好的 `voices.tar`，只给新增/改动的句子用 Kokoro（af_heart sid 3 / bf_emma sid 21）补录，不写回缓存。不要删 `voice-cache` 这个 release，否则下次构建要重录约一小时
 - 本地：Node ≥ 24；`npm ci && npm run dev`（端口 5190，浏览器里用文字输入模拟跟读）；`npm test`；`npx tsc -b`
 
 ## 使用者背景（决定内容方向）
@@ -39,4 +39,4 @@
 - 回放录音只在内置引擎下有；系统引擎下没有（SpeechRecognizer 不给音频）
 - 内置识别没有实时字幕（Parakeet 是整句识别）；要实时可换 streaming zipformer
 - 朗读标记是规则推断的，不是真实语调分析
-- 可加：语调曲线对比、流利度统计（停顿次数）、音素级评分（wav2vec2 ONNX 模型，体积约 300 MB+）、导入/导出数据
+- 可加：语调曲线对比、流利度统计（停顿次数）、音素级评分（wav2vec2 ONNX 模型，体积约 300 MB+）。Android 备份通过系统文件选择器导入和导出
