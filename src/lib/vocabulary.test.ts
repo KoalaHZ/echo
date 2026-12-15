@@ -41,7 +41,7 @@ test("daily limit, course selection, higher levels and due-first ordering", () =
   }
   assert.equal(nextCard(deck, p, 100), undefined);
   assert.equal(rateCard(p, core[3].word, true, 100), p);
-  assert.deepEqual(status(p,100), { added:3, due:0, total:3, limit:3, retained:0 });
+  assert.deepEqual(status(p,100), { reviewed:0, added:3, due:0, total:3, limit:3, retained:0 });
   assert.equal(status(p,101).due, 3);
   assert.equal(nextCard(deck, {...p, start:4},101)?.word, core[0].word);
   for (let start=0; start<6; start++) {
@@ -88,4 +88,21 @@ test("legacy and new backups round-trip, malformed review states fail validation
   assert.deepEqual(unpack(serialized).vocabulary, vocabulary);
   assert.throws(() => unpack(serialized.replace('"due":1235','"due":-1')));
   assert.throws(() => unpack(serialized.replace('"step":0','"step":9')));
+});
+
+test("a month of difficult reviews stays within budget and carries over a missed week", () => {
+  let p = emptyPlan();
+  for (let day = 1; day <= 30; day++) {
+    let count = 0;
+    let card;
+    while ((card = nextCard(core, p, day))) {
+      assert.ok(++count <= 20);
+      p = rateCard(p, card.word, false, day);
+    }
+  }
+  assert.equal(status(p,30).reviewed, 20);
+  assert.equal(status(p,30).limit, 0);
+  assert.equal(status(p,37).due, 20);
+  assert.equal(status(p,37).total, 20);
+  assert.equal(nextCard(core,p,37)?.word, core[0].word);
 });

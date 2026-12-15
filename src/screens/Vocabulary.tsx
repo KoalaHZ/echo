@@ -10,7 +10,7 @@ import {
 } from "../lib/speech";
 import type { Settings, useData } from "../lib/store";
 import {
-  blank, buildDeck, emptyPlan, intervals, levels, localDay, nextCard, rateCard, status,
+  blank, buildDeck, dailyBudget, emptyPlan, intervals, levels, localDay, nextCard, rateCard, status,
   type Card, type History, type Plan,
 } from "../lib/vocabulary";
 
@@ -73,10 +73,13 @@ export default function Vocabulary({ store, openScene }: { store: Store; openSce
 
   return <>
     <div className="stats vocab-stats">
-      <div><strong>{stats.added} / {stats.limit}</strong><span>今日新词</span></div>
-      <div><strong>{stats.due}</strong><span>待复习</span></div>
+      <div><strong>{stats.limit ? stats.added + " / " + stats.limit : "暂停"}</strong><span>今日新词</span></div>
+      <div><strong>{stats.reviewed}</strong><span>今日已复习</span></div>
       <div><strong>{stats.retained}</strong><span>已巩固</span></div>
     </div>
+    {stats.due > 0 && <p className="note">{stats.reviewed >= dailyBudget
+      ? "今天已练满 " + dailyBudget + " 项，剩余 " + stats.due + " 词顺延，不会清空。"
+      : "还有 " + stats.due + " 词待复习，先练最早到期的词。"}</p>}
     {last && <div className="vocab-saved" role="status">
       <span>{last.card.word} · {last.message}</span>
       <button onClick={() => {
@@ -103,7 +106,7 @@ export default function Vocabulary({ store, openScene }: { store: Store; openSce
         {levels.map((name, i) => <option value={i} key={name}>从句库 {name} 开始</option>)}
       </select>
       <p>切换起点会保留复习计划。句库按词条等级由浅入深，同级优先职场和经济。例句难度可能高于目标词。</p>
-      <p>先复习，再学新词。每天从 3 词起，最近最多 20 次复习中，至少 5 次且独立说出率达 80% 时次日升至 5 词，满 20 次且达 85% 时升至 8 词。表现下降会自动减量。</p>
+      <p>每天最多练 {dailyBudget} 项，先复习，剩余名额学新词。新词上限从 3 词起，最近最多 20 次复习中，至少 5 次且独立说出率达 80% 时次日升至 5 词，满 20 次且达 85% 时升至 8 词。表现下降会自动减量。</p>
       <p>依次间隔 1、3、7、14、30 天，靠提示才想起的词次日重新开始。连续五轮独立说出才计入已巩固。</p>
       <p>共 {cards.length.toLocaleString()} 个练习目标。扩展例句取自词光 Word Atlas · designfuchen/word-atlas · CC BY 4.0，已筛选并生成填空。</p>
     </details>

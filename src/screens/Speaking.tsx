@@ -18,7 +18,7 @@ type Stage = "idle" | "playing" | "listening" | "processing";
 
 export default function Speaking({ store, go, initialLesson }: Props & { initialLesson?: string }) {
   const [level, setLevel] = useState(0);
-  const [scene, select] = useState<Situation>(() => situations.find(s => s.lesson === initialLesson));
+  const [scene, select] = useState<Situation | undefined>(() => situations.find(s => s.lesson === initialLesson));
   const [round, setRound] = useState(0);
   const top = useRef<HTMLDivElement>(null);
   const { data } = store;

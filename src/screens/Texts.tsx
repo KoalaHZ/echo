@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { status, localDay, emptyPlan } from "../lib/vocabulary";
+import { status, localDay, emptyPlan, dailyBudget } from "../lib/vocabulary";
 import type { Tab } from "../App";
 import { Icon } from "../Icon";
 import {
@@ -277,8 +277,8 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
       <section className="card today">
         <h2>今天练什么</h2>
         <button className="today-row" onClick={() => go("words")}>
-          <span><b>每日词汇</b><small>今日新词 {vocab.added} / {vocab.limit} · 已巩固 {vocab.retained}</small></span>
-          <em>{vocab.due ? vocab.due + " 词待复习" : vocab.added < vocab.limit ? "学新词" : "查看"}</em>
+          <span><b>每日词汇</b><small>今日新词 {vocab.added} · 已复习 {vocab.reviewed} · 已巩固 {vocab.retained}</small></span>
+          <em>{vocab.reviewed >= dailyBudget ? "今日完成" : vocab.due ? vocab.due + " 词待复习" : vocab.added < vocab.limit ? "学新词" : "查看"}</em>
         </button>
         {mistakeCount > 0 && (
           <button className="today-row" onClick={openMistakes}>

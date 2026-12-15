@@ -11,6 +11,7 @@ export type Plan = {
   start: number; history: Record<string, History>; recent: boolean[];
   day: number; limit: number;
 };
+export const dailyBudget = 20;
 export const intervals = [1, 3, 7, 14, 30];
 export const levels = ["A1", "A2", "B1", "B2", "C1", "C2"];
 
@@ -35,16 +36,19 @@ export function pace(plan: Plan, day: number) {
 export function status(plan: Plan, day: number) {
   const records = Object.values(plan.history);
   const due = records.filter(r => r.step < intervals.length && r.due <= day).length;
+  const reviewed = records.filter(r => r.first < day && r.last === day).length;
+  const limit = Math.min(pace(plan, day), Math.max(0, dailyBudget - reviewed - due));
   return {
-    added: records.filter(r => r.first === day).length,
+    reviewed, added: records.filter(r => r.first === day).length,
     retained: records.filter(r => r.step === intervals.length).length,
-    total: records.length, due, limit: pace(plan, day),
+    total: records.length, due, limit,
   };
 }
 
 // IDs are target words, independent of example order and of the chosen starting level.
 export function nextCard(cards: Card[], p: Plan, day: number): Card | undefined {
   const stats = status(p, day);
+  if (stats.reviewed >= dailyBudget) return;
   const due = cards.filter(c => {
     const r = p.history[c.word];
     return r && r.step < intervals.length && r.due <= day;
@@ -63,7 +67,8 @@ export function rateCard(p: Plan, word: string, recalled: boolean, day: number):
   const prev = p.history[word];
   if (prev && (prev.due > day || prev.step >= intervals.length)) return p;
   const limit = pace(p, day);
-  if (!prev && status(p, day).added >= limit) return p;
+  const stats = status(p, day);
+  if (stats.reviewed >= dailyBudget || (!prev && (stats.due > 0 || stats.added >= stats.limit))) return p;
   // First exposure never counts as a successful delayed recall.
   const step = prev && recalled ? prev.step + 1 : 0;
   const history = { ...p.history, [word]: {
