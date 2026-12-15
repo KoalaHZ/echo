@@ -28,7 +28,7 @@ export interface BankIndex {
   topics: BankTopic[];
 }
 
-type Row = [en: string, zh: string, word: string, level: number];
+export type Row = [en: string, zh: string, word: string, level: number];
 
 export const BATCH = 10;
 /** -1 means every level. */
@@ -47,7 +47,7 @@ export function loadBankIndex(): Promise<BankIndex> {
   return indexPromise;
 }
 
-function loadTopic(id: string): Promise<Row[]> {
+export function loadTopic(id: string): Promise<Row[]> {
   let p = topics.get(id);
   if (!p) {
     p = fetch(`${base}${id}.json`).then((r) => {

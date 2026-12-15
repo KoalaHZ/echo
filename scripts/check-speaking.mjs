@@ -57,6 +57,30 @@ async function exercise() {
     if (!find(".question small").textContent.includes("追问")) throw Error("Missing follow-up");
     await click(".tab:first-child");
     find(".practice");
+    await click(".tab:nth-child(4)");
+    for (let i=0; i<50 && !document.querySelector(".vocab-hide"); i++) await tick();
+    const first = find(".vocab-card h2").textContent.trim();
+    await click(".vocab-hide");
+    if (find(".vocab-gap").textContent.toLowerCase().includes(first)) throw Error("Cloze leaked");
+    await click(".vocab-show");
+    await click(".vocab-save");
+    if (read().vocabulary.history[first].step !== 0) throw Error("First exposure counted as mastery");
+    await click(".vocab-saved button");
+    if (read().vocabulary.history[first]) throw Error("Undo word");
+    for (let i = 0; i < 3; i++) {
+      await click(".vocab-hide");
+      await click(".vocab-show");
+      await click(".vocab-save");
+    }
+    if (document.querySelector(".vocab-hide")) throw Error("Daily limit exceeded");
+    await click(".vocab-role");
+    find(".question");
+    await click(".vocab-hints button");
+    if (!find(".vocab-hints").textContent.includes(first)) throw Error("Missing learned phrase");
+    await click(".tab:nth-child(4)");
+    await click(".modes button:last-child");
+    find(".stats");
+    console.log("VOCABULARY_UI_OK");
     document.body.textContent = "SPEAKING_UI_OK";
   } catch (e) {
     document.body.textContent = "SPEAKING_UI_ERROR " + e.message;
@@ -79,7 +103,7 @@ const server = await preview({
 try {
   const { stdout } = await promisify(execFile)("google-chrome", [
     "--headless", "--disable-gpu", "--disable-background-networking", "--no-first-run",
-    "--user-data-dir=" + profile, "--window-size=390,844", "--virtual-time-budget=10000",
+    "--user-data-dir=" + profile, "--window-size=390,844", "--virtual-time-budget=20000",
     "--dump-dom", "http://127.0.0.1:4189/speaking-check.html",
   ], { timeout: 45000, maxBuffer: 2e6 });
   if (!stdout.includes("<body>SPEAKING_UI_OK</body>"))

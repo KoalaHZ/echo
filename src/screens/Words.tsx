@@ -1,3 +1,4 @@
+import Vocabulary from "./Vocabulary";
 import { useState } from "react";
 import type { Tab } from "../App";
 import { Icon } from "../Icon";
@@ -6,7 +7,21 @@ import { WORDS_TEXT_ID, today, type useData } from "../lib/store";
 
 type Store = ReturnType<typeof useData>;
 
-export default function Words({ store, go }: { store: Store; go: (t: Tab) => void }) {
+export default function Words({ store, go, openScene }: {
+  store: Store; go: (t: Tab) => void; openScene: (id: string) => void;
+}) {
+  const [weak, showWeak] = useState(false);
+  return <div className="list-screen">
+    <header className="screen-head"><h1>词汇</h1></header>
+    <div className="modes" role="group" aria-label="词汇练习">
+      <button aria-pressed={!weak} onClick={() => showWeak(false)}>每日积累</button>
+      <button aria-pressed={weak} onClick={() => showWeak(true)}>易错词</button>
+    </div>
+    {weak ? <WeakWords store={store} go={go} /> : <Vocabulary store={store} openScene={openScene} />}
+  </div>;
+}
+
+function WeakWords({ store, go }: { store: Store; go: (t: Tab) => void }) {
   const { data, update } = store;
   const [confirmClear, setConfirmClear] = useState(false);
   const list = Object.entries(data.words)
@@ -45,7 +60,7 @@ export default function Words({ store, go }: { store: Store; go: (t: Tab) => voi
   return (
     <div className="list-screen">
       <header className="screen-head">
-        <h1>易错词</h1>
+        <b>跟读记录</b>
         {list.length > 0 && (
           <button className="btn primary" onClick={practiseList}>
             <Icon name="mic" size={18} /> 逐个跟读

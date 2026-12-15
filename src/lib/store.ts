@@ -88,6 +88,7 @@ export interface SavedReading {
 }
 
 export interface Data {
+  vocabulary?: import("./vocabulary").Plan;
   version: 1;
   settings: Settings;
   texts: PracticeText[];

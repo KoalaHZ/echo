@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { status, localDay, emptyPlan } from "../lib/vocabulary";
 import type { Tab } from "../App";
 import { Icon } from "../Icon";
 import {
@@ -249,6 +250,7 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
       return t ? { tr, t } : null;
     })
     .filter((x): x is { tr: Track; t: PracticeText } => !!x);
+  const vocab = status(data.vocabulary ?? emptyPlan(), localDay());
   const weeklyDone = data.readings.some((r) => r.saved && r.textId === WEEKLY_TEXT_ID && now - r.date < 7 * DAY);
   const readings = data.readings.filter((r) => r.saved).slice().reverse();
 
@@ -274,6 +276,10 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
       </> : <>
       <section className="card today">
         <h2>今天练什么</h2>
+        <button className="today-row" onClick={() => go("words")}>
+          <span><b>每日词汇</b><small>今日新词 {vocab.added} / {vocab.limit} · 已巩固 {vocab.retained}</small></span>
+          <em>{vocab.due ? vocab.due + " 词待复习" : vocab.added < vocab.limit ? "学新词" : "查看"}</em>
+        </button>
         {mistakeCount > 0 && (
           <button className="today-row" onClick={openMistakes}>
             <span>

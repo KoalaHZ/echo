@@ -71,3 +71,35 @@
   .modes button { font-size: 13px; }
   .listen-row { flex-wrap: wrap; }
 }
+
+/* Daily vocabulary */
+.vocab-stats div { padding: 11px; }
+.vocab-stats strong { font-size: 20px; }
+.vocab-saved, .vocab-meta, .vocab-recent {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.vocab-saved { color: var(--accent); font-size: 14px; padding-inline: 5px; }
+.vocab-saved button { min-height: 42px; white-space: nowrap; font-weight: 650; }
+.vocab-card { padding: 18px; margin-top: 12px; overflow-wrap: anywhere; }
+.vocab-card h2 { font-size: 26px; margin: 16px 0 5px; line-height: 1.25; }
+.vocab-meta, .vocab-card small, .vocab-meaning { font-size: 14px; color: var(--muted); line-height: 1.5; }
+.vocab-meta b { color: var(--accent); background: var(--accent-soft); padding: 4px 10px; border-radius: 18px; }
+.vocab-card p { margin: 10px 0; line-height: 1.55; }
+.vocab-phrase { font-size: 19px; color: var(--accent); font-weight: 650; }
+.vocab-card .vocab-meaning { margin-top: -6px; }
+.vocab-example, .vocab-answer, .vocab-gap {
+  border-radius: 14px; background: var(--bg); padding: 14px; margin-top: 16px;
+}
+.vocab-example p:first-child { margin-top: 0; font-size: 18px; }
+.vocab-example p + p { color: var(--muted); font-size: 15px; }
+.vocab-gap { font-size: 20px; }
+.vocab-answer { background: var(--accent-soft); }
+.vocab-rate { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.vocab-rate .btn { min-height: 46px; height: auto; padding: 8px; }
+.vocab-route { margin: 14px 0; color: var(--muted); font-size: 14px; line-height: 1.65; }
+.vocab-route summary { font-size: 15px; color: var(--ink); cursor: pointer; padding: 12px 0; }
+.vocab-route select { padding: 10px; background: var(--card); font: inherit; color: var(--ink);
+  border: 1px solid var(--line); border-radius: 10px; width: 100%; min-height: 44px; }
+.vocab-recent { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.vocab-recent small { flex: none; }
+.vocab-hints p { color: var(--accent); margin: 5px 0; }

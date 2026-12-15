@@ -16,6 +16,15 @@ export function validateData(d: unknown): asserts d is Data {
       !Array.isArray(d.texts) || !d.texts.length || !Array.isArray(d.readings)) throw Error("数据格式不支持");
   if (d.speaking !== undefined && !map(d.speaking, v =>
     obj(v) && count(v.tries) && typeof v.complete === "boolean" && n(v.date))) fail();
+  if (d.vocabulary !== undefined) {
+    const v = d.vocabulary;
+    if (!obj(v) || !count(v.day) || !count(v.limit) || ![3, 5, 8].includes(v.limit) ||
+      typeof v.start !== "number" || !Number.isInteger(v.start) || v.start < -1 || v.start > 5 ||
+      !Array.isArray(v.recent) || v.recent.length > 20 || !v.recent.every(b => typeof b === "boolean") ||
+      !map(v.history, r => obj(r) && count(r.first) && count(r.last) && r.first <= r.last &&
+        count(r.step) && r.step <= 5 && count(r.due) && (r.step === 5 ? r.due === 0 : r.due > r.last) &&
+        count(r.tries) && r.tries > r.step)) fail();
+  }
   const s = d.settings;
   if (!str(s.accent) || !str(s.engine) || !["en-US","en-GB"].includes(s.accent) || !["builtin","system"].includes(s.engine) ||
       !n(s.rate) || s.rate < 0.4 || s.rate > 2 ||

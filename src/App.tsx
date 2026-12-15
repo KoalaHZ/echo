@@ -16,13 +16,15 @@ const TABS: { id: Tab; label: string; icon: Parameters<typeof Icon>[0]["name"] }
   { id: "practice", label: "跟读", icon: "mic" },
   { id: "speaking", label: "实战", icon: "chat" },
   { id: "texts", label: "课程", icon: "book" },
-  { id: "words", label: "易错词", icon: "target" },
+  { id: "words", label: "词汇", icon: "target" },
   { id: "settings", label: "设置", icon: "sliders" },
 ];
 
 export default function App() {
   const store = useData();
   const [tab, setTab] = useState<Tab>("practice");
+  const [lesson, setLesson] = useState<string>();
+  useEffect(() => { if (tab !== "speaking") setLesson(undefined); }, [tab]);
   setEngine(store.data.settings.engine);
   setModelVoices(store.data.settings.modelVoice);
   const tabRef = useRef(tab);
@@ -45,9 +47,12 @@ export default function App() {
       <main className="screen" key={tab}>
         {store.saveError && <p role="alert" className="error">{store.saveError}</p>}
         {tab === "practice" && <Practice store={store} go={setTab} />}
-        {tab === "speaking" && <Speaking store={store} go={setTab} />}
+        {tab === "speaking" && <Speaking store={store} go={setTab} initialLesson={lesson} />}
         {tab === "texts" && <Texts store={store} go={setTab} />}
-        {tab === "words" && <Words store={store} go={setTab} />}
+        {tab === "words" && <Words store={store} go={setTab} openScene={id => {
+          setLesson(id);
+          setTab("speaking");
+        }} />}
         {tab === "settings" && <SettingsScreen store={store} />}
       </main>
       <nav className="tabs">

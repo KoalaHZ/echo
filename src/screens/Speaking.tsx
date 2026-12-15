@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Tab } from "../App";
 import { Icon } from "../Icon";
 import { levels, situations, type Situation } from "../content/situations";
+import { core } from "../content/vocabulary";
+import { blank } from "../lib/vocabulary";
 import { onBack } from "../lib/back";
 import { hasSpeech } from "../lib/score";
 import { saveResponse, type useData } from "../lib/store";
@@ -14,9 +16,9 @@ type Store = ReturnType<typeof useData>;
 type Props = { store: Store; go: (t: Tab) => void };
 type Stage = "idle" | "playing" | "listening" | "processing";
 
-export default function Speaking({ store, go }: Props) {
+export default function Speaking({ store, go, initialLesson }: Props & { initialLesson?: string }) {
   const [level, setLevel] = useState(0);
-  const [scene, select] = useState<Situation>();
+  const [scene, select] = useState<Situation>(() => situations.find(s => s.lesson === initialLesson));
   const [round, setRound] = useState(0);
   const top = useRef<HTMLDivElement>(null);
   const { data } = store;
@@ -76,6 +78,9 @@ function Conversation({ store, go, scene, round, next }: Props & {
   const [saved, setSaved] = useState(false);
   const [example, show] = useState(false);
   const question = scene.turns[round];
+  const learned = core.filter(c => c.lesson === scene.lesson && data.vocabulary?.history[c.word]);
+  const used = learned.filter(c => blank(answer, c.word) !== answer);
+  const [hint, setHint] = useState(false);
   const id = scene.lesson + "/" + round;
   const complete = checked.every(Boolean);
   const busy = stage !== "idle";
@@ -151,6 +156,11 @@ function Conversation({ store, go, scene, round, next }: Props & {
         } else void play(question.ask);
       }}><Icon name={stage === "playing" ? "stop" : "play"} size={16} />{stage === "playing" ? "停止播放" : "听问题"}</button>
     </div>
+    {learned.length > 0 && <div className="vocab-hints">
+      {used.length > 0 && <p>回答中出现了 {used.map(c => c.word).join(" · ")}</p>}
+      <button className="undo-score" onClick={() => setHint(!hint)}>{hint ? "收起搭配" : "回想学过的词 · 看提示"}</button>
+      {hint && learned.map(c => <p key={c.word}>{c.phrase} · {c.meaning}</p>)}
+    </div>}
     <section className="card points">
       <b>{answer ? "刚才说清楚了哪些要点？" : "试着说清这两点"}</b>
       {question.facts.map((fact, i) => <label key={fact}>
