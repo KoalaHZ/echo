@@ -25,11 +25,20 @@ jobs:
         run: |
           set -euo pipefail
           export PATH="$ANDROID_HOME/build-tools/36.0.0:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          export ANDROID_SERIAL=emulator-5554
+          cd "$(mktemp -d "$RUNNER_TEMP/echo-install.XXXXXXXX")"
+          mkdir -p avds
+          export ANDROID_AVD_HOME="$PWD/avds" ANDROID_SERIAL=emulator-5554
+          adb start-server
+          emulator -accel-check
+          df -h .
           printf 'no\n' | avdmanager create avd -n check -k 'system-images;android-36;google_apis;x86_64' --force
           emulator -avd check -port 5554 -no-window -no-boot-anim -no-snapshot -no-audio -gpu swiftshader_indirect -no-metrics -partition-size 7168 >emulator.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
+          trap 'tail -60 emulator.log; adb devices' ERR
+          sleep 8
+          tail -8 emulator.log
+          kill -0 "$pid"
           curl -fsSL --retry 3 -o echo.apk 'https://github.com/KoalaHZ/echo/releases/download/apk-1.1.28/echo.apk'
           echo '111b4dc2b3225f4178959eab2b8674c2c064afb6b0be6e65734d3831c142fac4  echo.apk' | sha256sum -c -
           aapt dump badging echo.apk > info
@@ -43,7 +52,7 @@ jobs:
             echo '1b71fdb793221531915b6ae259ed2b0156a29fa22b4c09491aaa08a5ad2d327d  old.apk' | sha256sum -c -
             apksigner verify --print-certs old.apk | grep 'certificate SHA-256 digest'
           fi
-          timeout 200 adb wait-for-device
+          timeout 120 adb wait-for-device
           timeout 250 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
           adb shell getprop ro.product.cpu.abilist
           adb shell wm dismiss-keyguard
