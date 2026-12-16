@@ -5,14 +5,15 @@ on:
     paths: ['.github/workflows/echo-cloud.yml']
 permissions:
   actions: read
-  contents: read
+  contents: write
 concurrency:
   group: echo-android-release
   cancel-in-progress: false
 jobs:
   check:
-    name: Authenticate Echo 1.1.28 and test Android signatures
-    if: github.repository == 'KoalaHZ/echo' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    name: Sign and release verified Echo 1.1.28
+    if: github.repository == 'KoalaHZ/echo' && github.ref == 'refs/heads/codex/echo-cloud-release' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    environment: echo-signing-prod
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -29,18 +30,25 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging candidate.apk > identity
           grep -F "package: name='com.hz.echo' versionCode='28' versionName='1.1.28'" identity
-      - name: Rehearse rotation using disposable keys without publishing
+      - name: Sign only the verified candidate with the Echo rotation key
+        env:
+          STORE_DATA: ${{ secrets.ECHO_STORE_B64 }}
+          PROOF_DATA: ${{ secrets.ECHO_LINEAGE_B64 }}
+          KEY_PASS: ${{ secrets.ECHO_STORE_PASS }}
         run: |
           set -euo pipefail
           umask 077
           export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
           keydir="$(mktemp -d)"
-          export KEY_PASS="$(openssl rand -hex 24)"
-          for key in before echo; do
-            keytool -genkeypair -keystore "$keydir/$key.p12" -storetype PKCS12 -storepass:env KEY_PASS -keyalg RSA -keysize 2048 -validity 2 -alias echo-v2 -dname "CN=Test $key"
-          done
-          expected=$(keytool -exportcert -alias echo-v2 -keystore "$keydir/echo.p12" -storepass:env KEY_PASS | sha256sum | cut -d' ' -f1)
-          apksigner rotate --out "$keydir/echo.lineage" --old-signer --ks "$keydir/before.p12" --ks-pass env:KEY_PASS --set-installed-data true --set-rollback false --new-signer --ks "$keydir/echo.p12" --ks-pass env:KEY_PASS
+          trap 'rm -f -- "$keydir/echo.p12" "$keydir/echo.lineage"; rmdir -- "$keydir"' EXIT
+          test -n "$STORE_DATA" && test -n "$PROOF_DATA" && test -n "$KEY_PASS" || exit 1
+          printf '%s' "$STORE_DATA" | base64 --decode > "$keydir/echo.p12"
+          printf '%s' "$PROOF_DATA" | base64 --decode > "$keydir/echo.lineage"
+          unset STORE_DATA PROOF_DATA
+          echo "daa79a8c705f7fd7222b4fe9cc7121636ac13278bb1866c2b19ea5355ca3be7d  $keydir/echo.lineage" | sha256sum -c -
+          expected=825de75b479919709a1295282521fc478efad6278b7745660dc69397f0c5f2a5
+          actual=$(keytool -exportcert -alias echo-v2 -keystore "$keydir/echo.p12" -storepass:env KEY_PASS | sha256sum | cut -d' ' -f1)
+          test "$actual" = "$expected"
           apksigner sign --min-sdk-version 28 --rotation-min-sdk-version 28 \
             --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true --v4-signing-enabled false \
             --ks "$keydir/echo.p12" --ks-key-alias echo-v2 --ks-pass env:KEY_PASS \
@@ -57,3 +65,16 @@ jobs:
           cmp reference embedded
           zipalign -c 4 echo-1.1.28.apk
           sha256sum echo-1.1.28.apk > echo-1.1.28.apk.sha256
+      - name: Publish APK and SHA-256 without the signing credentials
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export GH_REPO=KoalaHZ/echo
+          mv echo-1.1.28.apk echo.apk
+          sha256sum echo.apk > echo.apk.sha256
+          cat echo.apk.sha256
+          gh release create apk-1.1.28 echo.apk echo.apk.sha256 \
+            --target "$GITHUB_SHA" --latest --title 'Echo 1.1.28' \
+            --notes 'Android 9 及以上，arm64-v8a。点击 echo.apk 直接安装。新增分阶段词汇练习、口语对话和复习功能。建议先备份学习记录和录音，再覆盖安装，遇到签名冲突请勿卸载。'
+          gh release view apk-1.1.28 --json url,assets,isDraft,isPrerelease --jq '{url,isDraft,isPrerelease,assets:[.assets[]|{name,size,digest}]}'
