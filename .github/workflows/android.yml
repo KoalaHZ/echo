@@ -17,6 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 150 # the first run records the model voices (about an hour); later runs reuse them
     env:
+      ECHO_PLATFORM_RECEIVERS: "true"
       APP_VERSION_CODE: ${{ github.run_number }}
       APP_VERSION_NAME: 1.1.${{ github.run_number }}
     steps:
@@ -111,8 +112,10 @@ jobs:
           aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
           "$aapt" dump badging "$apk" > "$RUNNER_TEMP/echo-info.txt"
           grep -F "package: name='com.hz.echo' versionCode='$APP_VERSION_CODE' versionName='$APP_VERSION_NAME'" "$RUNNER_TEMP/echo-info.txt"
-          grep -Fx "sdkVersion:'28'" "$RUNNER_TEMP/echo-info.txt"
-          "$aapt" dump permissions "$apk"
+          grep -Fx "sdkVersion:'33'" "$RUNNER_TEMP/echo-info.txt"
+          "$aapt" dump permissions "$apk" | tee "$RUNNER_TEMP/manifest-permissions.txt"
+          if grep -Fq 'DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION' "$RUNNER_TEMP/manifest-permissions.txt"; then exit 1; fi
+          grep -F "name='android.permission.RECORD_AUDIO'" "$RUNNER_TEMP/manifest-permissions.txt"
           python3 - "$apk" <<'PY'
           import hashlib, sys, zipfile
           def measure(filename):
