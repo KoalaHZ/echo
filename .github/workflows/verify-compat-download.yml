@@ -21,6 +21,9 @@ jobs:
           unzip -Z1 "$name" | grep -E '^META-INF/(ECHO\.(SF|RSA)|MANIFEST.MF)$'
           sdk=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           "$sdk/apksigner" verify --verbose --print-certs --min-sdk-version 23 --max-sdk-version 36 "$name" | tee check
-          grep -E '^Signer .*certificate SHA-256 digest: ' check | awk '{print $NF}' | sort -u > digests
+          grep -E 'certificate SHA-256 digest: [a-f0-9]{64} | awk '{print $NF}' | sort -u > digests
+          test "$(cat digests)" = '825de75b479919709a1295282521fc478efad6278b7745660dc69397f0c5f2a5'
+          for s in 1 2 3; do grep -E "^Verified using v$s scheme .*: true$" check; done
+ check | awk '{print $NF}' | sort -u > digests
           test "$(cat digests)" = '825de75b479919709a1295282521fc478efad6278b7745660dc69397f0c5f2a5'
           for s in 1 2 3; do grep -E "^Verified using v$s scheme .*: true$" check; done
