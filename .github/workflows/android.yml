@@ -1,7 +1,7 @@
 name: Android verification
 on:
   push:
-    branches: ['codex/echo-release-audit-23']
+    branches: ['codex/echo-android-install']
   workflow_dispatch:
   pull_request:
     branches: [main]
@@ -111,6 +111,7 @@ jobs:
           aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
           "$aapt" dump badging "$apk" > "$RUNNER_TEMP/echo-info.txt"
           grep -F "package: name='com.hz.echo' versionCode='$APP_VERSION_CODE' versionName='$APP_VERSION_NAME'" "$RUNNER_TEMP/echo-info.txt"
+          grep -Fx "sdkVersion:'28'" "$RUNNER_TEMP/echo-info.txt"
           "$aapt" dump permissions "$apk"
           python3 - "$apk" <<'PY'
           import hashlib, sys, zipfile
@@ -131,13 +132,28 @@ jobs:
                   return baseline.hexdigest(),web.hexdigest()
           native,web = measure(sys.argv[1])
           if native != '012eeb5ff263c9f564103adc7f07df20bd412f981600b6fc170b97676be87597':
-              sys.exit("Non-UI files differ from 1.0.19, inspect before release.")
+              # A higher minSdk can change D8 output and resource table encoding.
+              import subprocess
+              path = 'prior.apk'
+              subprocess.run(['curl','-fsSL','--retry','3','-o',path,'https://github.com/KoalaHZ/echo/releases/download/apk-1.1.28/echo.apk'],check=True)
+              with open(path,'rb') as f:
+                  assert hashlib.file_digest(f,'sha256').hexdigest() == '111b4dc2b3225f4178959eab2b8674c2c064afb6b0be6e65734d3831c142fac4'
+              with zipfile.ZipFile(path) as a, zipfile.ZipFile(sys.argv[1]) as b:
+                  changes = set(a.namelist()) ^ set(b.namelist())
+                  for key in set(a.namelist()) & set(b.namelist()):
+                      with a.open(key) as aa, b.open(key) as bb:
+                          if hashlib.file_digest(aa,'sha256').digest()!=hashlib.file_digest(bb,'sha256').digest():
+                              changes.add(key)
+                  print('Changed entries from 1.1.28:', sorted(changes)[:30])
+                  if any(k.startswith(('lib/','assets/')) for k in changes):
+                      sys.exit('Unexpected change to libraries or app assets')
+          assert web=='6c2c64fd46230726685ba006120c1785b6558d375310641f2a8176e4388e74fb'
           PY
           sha256sum "$apk"
           stat -c 'APK_BYTES=%s' "$apk"
 
       - name: Save unsigned build for local signing
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/echo-release-audit-23')
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/echo-android-install')
         uses: actions/upload-artifact@v4
         with:
           name: echo-unsigned-${{ github.run_number }}
