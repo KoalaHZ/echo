@@ -1,0 +1,25 @@
+name: Verify public Echo compatibility download
+on:
+  push:
+    branches: [codex/echo-install-check]
+    paths: ['.github/workflows/verify-compat-download.yml']
+permissions: {}
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch anonymous release assets, verify digest and certificate
+        run: |
+          set -euo pipefail
+          name=echo-1.1.31-compat.apk
+          base=https://github.com/KoalaHZ/echo/releases/download/apk-1.1.31-compat
+          curl -q -fsSL --proto '=https' --retry 2 -o "$name.sha256" "$base/$name.sha256"
+          grep -Fx "b8b66d46e9f54f892ad81eca50eeab742b37057d430fddf4b6ba3cd868018d7a  $name" "$name.sha256"
+          curl -q -fsSL --proto '=https' --retry 2 -o "$name" -w "HTTP %{http_code}, %{size_download} bytes\n" "$base/$name"
+          sha256sum --check "$name.sha256"
+          unzip -Z1 "$name" | grep -E '^META-INF/(ECHO\.(SF|RSA)|MANIFEST.MF)$'
+          sdk=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$sdk/apksigner" verify --verbose --print-certs --min-sdk-version 23 --max-sdk-version 36 "$name" > check
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 825de75b479919709a1295282521fc478efad6278b7745660dc69397f0c5f2a5' check
+          for s in 1 2 3; do grep -E "^Verified using v$s scheme .*: true$" check; done
