@@ -17,7 +17,8 @@ jobs:
           node-version: "24"
       - name: Check the compatible lockfile update
         run: |
-          npm audit fix --ignore-scripts --package-lock-only --audit-level=high || true
+          npm install --package-lock-only --ignore-scripts --no-audit
+          sha256sum package-lock.json
           git diff --stat
           git diff -- package-lock.json | head -150
           node -p "JSON.stringify(require('./package-lock.json').packages['node_modules/tar'])"
