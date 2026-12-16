@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-          sparse-checkout: scripts/upgrade
+          sparse-checkout: scripts/echo-local
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -34,9 +34,46 @@ jobs:
           mkdir -p "$(dirname "$apk")"
           unzip -p "$RUNNER_TEMP/build.zip" app-release-unsigned.apk > "$apk"
           echo "ba96215f608c12522f36b41b81025d6ddc488e9ad7488bab22deaa1143facfab  $apk" | sha256sum -c -
-      - name: Prepare Android 16
+      - name: Prepare SDK
         run: |
-          sudo setfacl -m u:"$(id -un)":rw /dev/kvm
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "emulator" "system-images;android-36;google_apis;x86_64"
-      - name: Verify upgrade using the new signer alone and existing lineage
-        run: bash scripts/upgrade/check.sh
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+      - name: Verify offline signer with throwaway keys and a test reference package
+        run: |
+          set -euo pipefail
+          umask 077
+          sdk="$ANDROID_HOME/build-tools/36.0.0"
+          export PATH="$sdk:$PATH"
+          root="$RUNNER_TEMP/local-test"
+          m="$root/work/mobiletools"
+          vault="$root/SigningVault"
+          mkdir -p "$vault" "$root/local-apks" "$m/jdk-21/bin" "$m/android-16/lib"
+          ln -s "$(command -v java)" "$m/jdk-21/bin/java.exe"
+          ln -s "$sdk/lib/apksigner.jar" "$m/android-16/lib/apksigner.jar"
+          ln -s "$sdk/aapt" "$m/android-16/aapt.exe"
+          ln -s "$sdk/zipalign" "$m/android-16/zipalign.exe"
+          export FIXTURE_PASS="$(openssl rand -hex 24)"
+          for name in before echo; do
+            keytool -genkeypair -keystore "$vault/$name.p12" -storetype PKCS12 -storepass:env FIXTURE_PASS -keyalg RSA -keysize 2048 -validity 2 -alias echo-v2 -dname "CN=Disposable $name"
+          done
+          keytool -exportcert -alias echo-v2 -keystore "$vault/echo.p12" -storepass:env FIXTURE_PASS -file "$vault/echo.cer"
+          echo 'import os' > "$vault/backup.py"
+          echo 'def unprotect(path): return os.environ["FIXTURE_PASS"]' >> "$vault/backup.py"
+          old=(--ks "$vault/before.p12" --ks-pass env:FIXTURE_PASS)
+          new=(--ks "$vault/echo.p12" --ks-pass env:FIXTURE_PASS)
+          apksigner rotate --out "$vault/echo.lineage" --old-signer "${old[@]}" --set-installed-data true --set-rollback false --new-signer "${new[@]}"
+          echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.hz.echo" android:versionCode="19" android:versionName="1.0.19"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/><application android:hasCode="false"/></manifest>' > "$root/AndroidManifest.xml"
+          aapt2 link -I "$ANDROID_HOME/platforms/android-36/android.jar" --manifest "$root/AndroidManifest.xml" -o "$root/base.apk"
+          apksigner sign "${old[@]}" --next-signer "${new[@]}" --lineage "$vault/echo.lineage" --rotation-min-sdk-version 33 --out "$root/local-apks/echo-1.0.19.apk" "$root/base.apk"
+          rm "$vault/before.p12"
+          python3 -I -B scripts/echo-local/sign_echo.py "$root" "$RUNNER_TEMP/build.zip"
+          test -s "$root/local-apks/echo-1.1.23.apk"
+          echo 'PASS local helper and new-key-only signing with test lineage'
+      - name: Save launcher and source only
+        uses: actions/upload-artifact@v4
+        with:
+          name: Echo-1.1.23-Windows
+          path: |
+            scripts/echo-local/Sign-Echo-23.cmd
+            scripts/echo-local/sign_echo.py
+          if-no-files-found: error
+          retention-days: 7
