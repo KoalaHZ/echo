@@ -1,132 +1,42 @@
-name: Android verification
+name: Echo signing rehearsal
 on:
   push:
-    branches: ['codex/echo-speaking-1-1']
-  workflow_dispatch:
-  pull_request:
-    branches: [main]
+    branches: ['codex/echo-signing']
 permissions:
   contents: read
+  actions: read
 concurrency:
-  group: android-check-${{ github.ref }}
+  group: echo-rehearsal-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
-  apk:
-    name: Build unsigned APK
+  test:
+    name: Verify Echo 1.1.23 using disposable keys on Android 16
+    if: github.repository == 'KoalaHZ/echo' && github.actor == github.repository_owner
     runs-on: ubuntu-latest
-    timeout-minutes: 150 # the first run records the model voices (about an hour); later runs reuse them
-    env:
-      APP_VERSION_CODE: ${{ github.run_number }}
-      APP_VERSION_NAME: 1.1.${{ github.run_number }}
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: "24"
-          cache: npm
-
-      - name: Set up Java
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "21"
-
-      - name: Test recording archives with synthetic audio
-        working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew -p recording-tests test --no-daemon
-          grep -E '<testsuite .*tests="[1-9][0-9]*"' recording-tests/build/test-results/test/TEST-com.hz.echo.RecordingArchiveTest.xml
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run unit tests
-        run: npm test
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-
-      - name: Model voices for built-in sentences (Kokoro, cached in the voice-cache release)
-        id: voices
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          node --import tsx scripts/list_sentences.ts > /tmp/sentences.json
-          mkdir -p voice-cache
-          if gh release download voice-cache -p voices.tar -D /tmp 2>/dev/null; then tar xf /tmp/voices.tar -C voice-cache; fi
-          find voice-cache -name '*.ogg' | wc -l > /tmp/voices-before.txt
-          missing=$(python3 scripts/render_voices.py --missing /tmp/sentences.json voice-cache)
-          echo "Missing clips: $missing"
-          if [ "$missing" -gt 0 ]; then
-            pip install --quiet sherpa-onnx==1.13.8 soundfile
-            curl -fsSL --retry 3 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2 | tar xj -C /tmp
-          fi
-          python3 scripts/render_voices.py /tmp/sentences.json voice-cache public/voice /tmp/kokoro-int8-multi-lang-v1_0
-          du -sh public/voice
-
-      - name: Build web app
-        run: npm run build
-
-      - name: Exercise recall, undo, search and two-turn speaking in Chrome
-        run: node scripts/check-speaking.mjs
-
-      - name: Copy web app into Android project
-        run: npx cap sync android
-
-      - name: Download bundled speech engine and models
-        run: bash scripts/fetch_models.sh
-
-      - name: Reject signing material and build unsigned
-        working-directory: android
-        run: |
-          if git ls-files | grep -Ei '\.(keystore|jks|p12|pk8)$'; then exit 1; fi
-          chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
-          test -s app/build/outputs/apk/release/app-release-unsigned.apk
-
-      - name: Verify upgrade from echo-1.0.13.apk on Android 16
-        if: github.event_name != 'pull_request'
-        run: |
-          sudo setfacl -m u:"$(id -un)":rw /dev/kvm
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "emulator" "system-images;android-36;google_apis;x86_64"
-          bash scripts/upgrade/check.sh
-
-      - name: Save unsigned build for review
-        if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
-        with:
-          name: echo-unsigned-${{ github.run_number }}
-          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
-          retention-days: 3
-          compression-level: 0
-          if-no-files-found: error
-
-  migration:
-    name: Android 16 signing rotation (disposable fixture)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-          sparse-checkout: scripts/rotation
+          sparse-checkout: scripts/upgrade
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
-      - name: Prepare Android 16 emulator tools
+      - name: Fetch exact tested release candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/KoalaHZ/echo/actions/artifacts/16872332691/zip > "$RUNNER_TEMP/build.zip"
+          echo "2d138e27fa96b4f9dbd5a57742cd27a14fd6662152543b336595c823b4a0935c  $RUNNER_TEMP/build.zip" | sha256sum -c -
+          apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          mkdir -p "$(dirname "$apk")"
+          unzip -p "$RUNNER_TEMP/build.zip" app-release-unsigned.apk > "$apk"
+          echo "ba96215f608c12522f36b41b81025d6ddc488e9ad7488bab22deaa1143facfab  $apk" | sha256sum -c -
+      - name: Prepare Android 16
         run: |
           sudo setfacl -m u:"$(id -un)":rw /dev/kvm
-          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "emulator" "system-images;android-36;google_apis;x86_64"
-      - name: Check upgrade and data retention on a clean emulator
-        run: bash scripts/rotation/check.sh
+      - name: Verify upgrade using the new signer alone and existing lineage
+        run: bash scripts/upgrade/check.sh

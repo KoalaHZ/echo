@@ -54,8 +54,12 @@ old=(--ks before.p12 --ks-pass env:FIXTURE_PASS)
 new=(--ks after.p12 --ks-pass env:FIXTURE_PASS)
 apksigner sign "${old[@]}" --out old.apk previous.apk
 apksigner rotate --out proof --old-signer "${old[@]}" --new-signer "${new[@]}"
-apksigner sign "${old[@]}" --next-signer "${new[@]}" --lineage proof --rotation-min-sdk-version 33 --out upgraded.apk "$candidate"
-apksigner verify --verbose upgraded.apk
+# Deliver to Android 9+ with the current key and the existing rotation proof.
+# This stage must run without the retired private key.
+rm before.p12
+apksigner sign --min-sdk-version 28 --rotation-min-sdk-version 28 --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true --v4-signing-enabled false "${new[@]}" --lineage proof --out upgraded.apk "$candidate"
+apksigner verify --min-sdk-version 28 --verbose --print-certs upgraded.apk
+apksigner verify --min-sdk-version 36 --max-sdk-version 36 --verbose --print-certs upgraded.apk
 timeout 180 adb wait-for-device
 timeout 240 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
 [[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == 36 ]]
