@@ -1,5 +1,6 @@
 ext {
-    minSdkVersion = 26
+    // APK certificate rotation requires Android 9 or newer.
+    minSdkVersion = 28
     compileSdkVersion = 37
     targetSdkVersion = 37
     androidxActivityVersion = '1.13.0'

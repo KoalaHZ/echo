@@ -1,7 +1,7 @@
 name: Android verification
 on:
   push:
-    branches: ['codex/echo-release-audit-23']
+    branches: ['codex/echo-android-install']
   workflow_dispatch:
   pull_request:
     branches: [main]
@@ -17,6 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 150 # the first run records the model voices (about an hour); later runs reuse them
     env:
+      ECHO_PLATFORM_RECEIVERS: "true"
       APP_VERSION_CODE: ${{ github.run_number }}
       APP_VERSION_NAME: 1.1.${{ github.run_number }}
     steps:
@@ -111,7 +112,10 @@ jobs:
           aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
           "$aapt" dump badging "$apk" > "$RUNNER_TEMP/echo-info.txt"
           grep -F "package: name='com.hz.echo' versionCode='$APP_VERSION_CODE' versionName='$APP_VERSION_NAME'" "$RUNNER_TEMP/echo-info.txt"
-          "$aapt" dump permissions "$apk"
+          grep -Fx "sdkVersion:'33'" "$RUNNER_TEMP/echo-info.txt"
+          "$aapt" dump permissions "$apk" | tee "$RUNNER_TEMP/manifest-permissions.txt"
+          if grep -Fq 'DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION' "$RUNNER_TEMP/manifest-permissions.txt"; then exit 1; fi
+          grep -F "name='android.permission.RECORD_AUDIO'" "$RUNNER_TEMP/manifest-permissions.txt"
           python3 - "$apk" <<'PY'
           import hashlib, sys, zipfile
           def measure(filename):
@@ -131,13 +135,32 @@ jobs:
                   return baseline.hexdigest(),web.hexdigest()
           native,web = measure(sys.argv[1])
           if native != '012eeb5ff263c9f564103adc7f07df20bd412f981600b6fc170b97676be87597':
-              sys.exit("Non-UI files differ from 1.0.19, inspect before release.")
+              # A higher minSdk can change D8 output and resource table encoding.
+              import subprocess
+              path = 'prior.apk'
+              subprocess.run(['curl','-fsSL','--retry','3','-o',path,'https://github.com/KoalaHZ/echo/releases/download/apk-1.1.28/echo.apk'],check=True)
+              with open(path,'rb') as f:
+                  assert hashlib.file_digest(f,'sha256').hexdigest() == '111b4dc2b3225f4178959eab2b8674c2c064afb6b0be6e65734d3831c142fac4'
+              with zipfile.ZipFile(path) as a, zipfile.ZipFile(sys.argv[1]) as b:
+                  changes = set(a.namelist()) ^ set(b.namelist())
+                  for key in set(a.namelist()) & set(b.namelist()):
+                      with a.open(key) as aa, b.open(key) as bb:
+                          if hashlib.file_digest(aa,'sha256').digest()!=hashlib.file_digest(bb,'sha256').digest():
+                              changes.add(key)
+                  print('Changed entries from 1.1.28:', sorted(changes)[:30])
+                  # A new minSdk also changes the DEX-specific startup profile. Constrain the
+                  # complete delta and verify the previously tested API 33 build fingerprint.
+                  expected = {'AndroidManifest.xml','classes.dex','resources.arsc','res/xC.xml',
+                              'assets/dexopt/baseline.prof','assets/dexopt/baseline.profm'}
+                  if changes != expected or native != 'd2723dc89b869848884357d4a0816cb12438472616ccd9149e5887cb3d2b2056':
+                      sys.exit('Release differs from reviewed API 33 payload')
+          assert web=='6c2c64fd46230726685ba006120c1785b6558d375310641f2a8176e4388e74fb'
           PY
           sha256sum "$apk"
           stat -c 'APK_BYTES=%s' "$apk"
 
       - name: Save unsigned build for local signing
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/echo-release-audit-23')
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/echo-android-install')
         uses: actions/upload-artifact@v4
         with:
           name: echo-unsigned-${{ github.run_number }}

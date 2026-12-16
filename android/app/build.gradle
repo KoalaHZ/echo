@@ -7,12 +7,21 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// Use Android's receiver export flags on API 33+. Keep AndroidX's fallback for older builds.
+def platformReceivers = System.getenv('ECHO_PLATFORM_RECEIVERS') == 'true'
 android {
+    if (platformReceivers) {
+        sourceSets {
+            release {
+                manifest.srcFile 'src/platformReceivers/AndroidManifest.xml'
+            }
+        }
+    }
     namespace = "com.hz.echo"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.hz.echo"
-        minSdkVersion rootProject.ext.minSdkVersion
+        minSdkVersion (platformReceivers ? 33 : rootProject.ext.minSdkVersion)
         // An upgrade also requires a trusted signing certificate or supported rotation.
         versionCode((System.getenv("APP_VERSION_CODE") ?: "1").toInteger())
         versionName(System.getenv("APP_VERSION_NAME") ?: "1.0")

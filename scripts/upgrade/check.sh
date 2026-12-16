@@ -53,8 +53,8 @@ done
 old=(--ks before.p12 --ks-pass env:FIXTURE_PASS)
 new=(--ks after.p12 --ks-pass env:FIXTURE_PASS)
 apksigner sign "${old[@]}" --out old.apk previous.apk
-apksigner rotate --out proof --old-signer "${old[@]}" --new-signer "${new[@]}"
-apksigner sign "${old[@]}" --next-signer "${new[@]}" --lineage proof --rotation-min-sdk-version 33 --out upgraded.apk "$candidate"
+apksigner rotate --out proof --old-signer "${old[@]}" --set-installed-data true --set-permission false --set-auth false --set-shared-uid false --set-rollback false --new-signer "${new[@]}"
+apksigner sign "${new[@]}" --lineage proof --rotation-min-sdk-version 28 --min-sdk-version 28 --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true --v4-signing-enabled false --out upgraded.apk "$candidate"
 apksigner verify --verbose upgraded.apk
 timeout 180 adb wait-for-device
 timeout 240 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'

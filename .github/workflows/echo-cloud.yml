@@ -11,25 +11,29 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
-    name: Sign and release verified Echo 1.1.28
+    name: Sign and release verified Echo 1.1.31
     if: github.repository == 'KoalaHZ/echo' && github.ref == 'refs/heads/codex/echo-cloud-release' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
     environment: echo-signing-prod
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 24
     steps:
       - name: Verify source run and pinned APK, without checking out application code
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/KoalaHZ/echo/actions/runs/49720251488 | jq -e '.conclusion=="success" and .head_sha=="fba42631b30ffd0a9ad2a6722596b42cb820a29a"'
-          gh api repos/KoalaHZ/echo/actions/artifacts/16964017138/zip > build.zip
-          echo '3b12b1ab7ef1e9ee99ee6758df060b647443b641f81e1be1f2d717679c5eb0e4  build.zip' | sha256sum -c -
+          gh api repos/KoalaHZ/echo/actions/runs/49742444936 | jq -e '.conclusion=="success" and .head_sha=="02b62b44d13e1f0314bd382af5fe610702b5c860"'
+          gh api repos/KoalaHZ/echo/actions/artifacts/16972792715/zip > build.zip
+          echo 'e8b4d5cef64878f179863214e775a36fc9dcf96511e1b12b46622d51402fd8b4  build.zip' | sha256sum -c -
           unzip -p build.zip app-release-unsigned.apk > candidate.apk
-          echo 'be8bb35dafed841625faf7649c68a0f07b6cd75d63423319b034ea4c00eddcb8  candidate.apk' | sha256sum -c -
+          echo 'e69e7bf39c7efe629c6858773764740db0ceaf9311e479a8e0df6ee455b87742  candidate.apk' | sha256sum -c -
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging candidate.apk > identity
-          grep -F "package: name='com.hz.echo' versionCode='28' versionName='1.1.28'" identity
+          grep -F "package: name='com.hz.echo' versionCode='31' versionName='1.1.31'" identity
+          grep -Fx "sdkVersion:'33'" identity
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions candidate.apk > perms
+          if grep -q DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION perms; then exit 1; fi
+          grep -F "name='android.permission.RECORD_AUDIO'" perms
       - name: Sign only the verified candidate with the Echo rotation key
         env:
           STORE_DATA: ${{ secrets.ECHO_STORE_B64 }}
@@ -52,29 +56,66 @@ jobs:
           apksigner sign --min-sdk-version 28 --rotation-min-sdk-version 28 \
             --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true --v4-signing-enabled false \
             --ks "$keydir/echo.p12" --ks-key-alias echo-v2 --ks-pass env:KEY_PASS \
-            --lineage "$keydir/echo.lineage" --out echo-1.1.28.apk candidate.apk
+            --lineage "$keydir/echo.lineage" --out echo-1.1.31.apk candidate.apk
           unset KEY_PASS
-          for api in 28 33 36; do
-            apksigner verify --verbose --print-certs --min-sdk-version "$api" --max-sdk-version "$api" echo-1.1.28.apk > verified
+          for api in 33 36; do
+            apksigner verify --verbose --print-certs --min-sdk-version "$api" --max-sdk-version "$api" echo-1.1.31.apk > verified
             grep -Fx 'Number of signers: 1' verified
             grep -Fx "Signer #1 certificate SHA-256 digest: $expected" verified
             echo "API $api verified"
           done
-          apksigner lineage --in echo-1.1.28.apk --print-certs > embedded
+          apksigner lineage --in echo-1.1.31.apk --print-certs > embedded
           apksigner lineage --in "$keydir/echo.lineage" --print-certs > reference
           cmp reference embedded
-          zipalign -c 4 echo-1.1.28.apk
-          sha256sum echo-1.1.28.apk > echo-1.1.28.apk.sha256
+          zipalign -c -P 16 4 echo-1.1.31.apk
+          apksigner verify --verbose echo-1.1.31.apk
+          sha256sum echo-1.1.31.apk > echo-1.1.31.apk.sha256
+      - name: Test the signed file over the public 1.0.13 release on Android 16
+        run: |
+          set -euo pipefail
+          sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "emulator" "system-images;android-36;google_apis;x86_64"
+          apk="$(realpath echo-1.1.31.apk)"
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          cd "$(mktemp -d "$RUNNER_TEMP/echo-install.XXXXXXXX")"
+          mkdir -p avds
+          export ANDROID_AVD_HOME="$PWD/avds" ANDROID_SERIAL=emulator-5554
+          adb start-server
+          emulator -accel-check
+          printf 'no\n' | avdmanager create avd -n check -k 'system-images;android-36;google_apis;x86_64' --force
+          emulator -avd check -port 5554 -no-window -no-boot-anim -no-snapshot -no-audio -gpu swiftshader_indirect -no-metrics -partition-size 7168 >emulator.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          trap 'tail -20 emulator.log; adb devices' ERR
+          curl -fsSL --retry 3 -o old.apk 'https://github.com/KoalaHZ/echo/releases/download/apk-1.0.13/echo-1.0.13.apk'
+          echo '1b71fdb793221531915b6ae259ed2b0156a29fa22b4c09491aaa08a5ad2d327d  old.apk' | sha256sum -c -
+          timeout 180 adb wait-for-device
+          timeout 250 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          adb shell wm dismiss-keyguard
+          adb install --no-incremental old.apk
+          adb shell am start -W -n com.hz.echo/.MainActivity
+          sleep 7
+          adb shell am force-stop com.hz.echo
+          adb shell dumpsys package com.hz.echo > before
+          grep -F 'versionName=1.0.13' before
+          adb install --no-incremental -r "$apk"
+          adb shell dumpsys package com.hz.echo > after
+          grep -F 'versionName=1.1.31' after
+          adb shell am start -W -n com.hz.echo/.MainActivity
+          sleep 7
+          adb shell pidof com.hz.echo || { adb logcat -d -s AndroidRuntime:E | tail -30; exit 1; }
+          echo 'PASS actual signed 1.0.13 -> 1.1.31 upgrade and launch'
       - name: Publish APK and SHA-256 without the signing credentials
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           export GH_REPO=KoalaHZ/echo
-          mv echo-1.1.28.apk echo.apk
+          sha256sum --check echo-1.1.31.apk.sha256
+          mv echo-1.1.31.apk echo.apk
           sha256sum echo.apk > echo.apk.sha256
           cat echo.apk.sha256
-          gh release create apk-1.1.28 echo.apk echo.apk.sha256 \
-            --target "$GITHUB_SHA" --latest --title 'Echo 1.1.28' \
-            --notes 'Android 9 及以上，arm64-v8a。点击 echo.apk 直接安装。新增分阶段词汇练习、口语对话和复习功能。建议先备份学习记录和录音，再覆盖安装，遇到签名冲突请勿卸载。'
-          gh release view apk-1.1.28 --json url,assets,isDraft,isPrerelease --jq '{url,isDraft,isPrerelease,assets:[.assets[]|{name,size,digest}]}'
+          gh release create apk-1.1.31 echo.apk echo.apk.sha256 \
+            --target "$GITHUB_SHA" --latest --title 'Echo 1.1.31' \
+            --notes '修复从 1.0.13 覆盖升级时的权限冲突。适用于 Android 13 及以上的 arm64-v8a 手机。点 echo.apk 直接更新，保留旧版应用和数据。'
+          gh release view apk-1.1.31 --json url,assets,isDraft,isPrerelease --jq '{url,isDraft,isPrerelease,assets:[.assets[]|{name,size,digest}]}'
