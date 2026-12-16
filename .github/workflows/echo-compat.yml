@@ -1,0 +1,120 @@
+name: Echo fresh install compatibility
+on:
+  push:
+    branches: ['codex/echo-cloud-release']
+    paths: ['.github/workflows/echo-compat.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: echo-android-release
+  cancel-in-progress: false
+jobs:
+  check:
+    name: Verify Echo 1.1.31 fresh install with V1, V2 and V3
+    if: github.repository == 'KoalaHZ/echo' && github.ref == 'refs/heads/codex/echo-cloud-release' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    environment: echo-signing-prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - name: Verify source run and pinned APK, without checking out application code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/KoalaHZ/echo/actions/runs/49742444936 | jq -e '.conclusion=="success" and .head_sha=="02b62b44d13e1f0314bd382af5fe610702b5c860"'
+          gh api repos/KoalaHZ/echo/actions/artifacts/16972792715/zip > build.zip
+          echo 'e8b4d5cef64878f179863214e775a36fc9dcf96511e1b12b46622d51402fd8b4  build.zip' | sha256sum -c -
+          unzip -p build.zip app-release-unsigned.apk > candidate.apk
+          echo 'e69e7bf39c7efe629c6858773764740db0ceaf9311e479a8e0df6ee455b87742  candidate.apk' | sha256sum -c -
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging candidate.apk > identity
+          grep -F "package: name='com.hz.echo' versionCode='31' versionName='1.1.31'" identity
+          grep -Fx "sdkVersion:'33'" identity
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions candidate.apk > perms
+          if grep -q DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION perms; then exit 1; fi
+          grep -F "name='android.permission.RECORD_AUDIO'" perms
+      - name: Sign a separate fresh-install APK with the current Echo key
+        env:
+          STORE_DATA: ${{ secrets.ECHO_STORE_B64 }}
+          KEY_PASS: ${{ secrets.ECHO_STORE_PASS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          keydir="$(mktemp -d)"
+          trap 'rm -f -- "$keydir/echo.p12"; rmdir -- "$keydir"' EXIT
+          test -n "$STORE_DATA" && test -n "$KEY_PASS" || exit 1
+          printf '%s' "$STORE_DATA" | base64 --decode > "$keydir/echo.p12"
+          unset STORE_DATA
+          expected=825de75b479919709a1295282521fc478efad6278b7745660dc69397f0c5f2a5
+          actual=$(keytool -exportcert -alias echo-v2 -keystore "$keydir/echo.p12" -storepass:env KEY_PASS | sha256sum | cut -d' ' -f1)
+          test "$actual" = "$expected"
+          # Force legacy JAR and v2 signatures in addition to v3. Manifest minSdk stays 33.
+          apksigner sign --min-sdk-version 23 \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false \
+            --ks "$keydir/echo.p12" --ks-key-alias echo-v2 --ks-pass env:KEY_PASS \
+            --v1-signer-name ECHO --out echo-1.1.31.apk candidate.apk
+          unset KEY_PASS
+          unzip -Z1 echo-1.1.31.apk > files.txt
+          for f in META-INF/ECHO.SF META-INF/ECHO.RSA META-INF/MANIFEST.MF; do
+            grep -Fx "$f" files.txt
+            unzip -p echo-1.1.31.apk "$f" > entry.bin
+            test -s entry.bin
+          done
+          apksigner verify --verbose --min-sdk-version 23 --max-sdk-version 36 echo-1.1.31.apk > all-schemes
+          for scheme in 1 2 3; do
+            grep -E "^Verified using v$scheme scheme .*: true$" all-schemes
+          done
+          for api in 23 24 28 33 36; do
+            apksigner verify --verbose --print-certs --min-sdk-version "$api" --max-sdk-version "$api" echo-1.1.31.apk > verified
+            grep -Fx 'Number of signers: 1' verified
+            grep -Fx "Signer #1 certificate SHA-256 digest: $expected" verified
+            echo "API $api verified"
+          done
+          zipalign -c -P 16 4 echo-1.1.31.apk
+          apksigner verify --verbose echo-1.1.31.apk
+          sha256sum echo-1.1.31.apk > echo-1.1.31.apk.sha256
+      - name: Check a clean Android 16 install and app startup
+        run: |
+          set -euo pipefail
+          sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "emulator" "system-images;android-36;google_apis;x86_64"
+          apk="$(realpath echo-1.1.31.apk)"
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          cd "$(mktemp -d "$RUNNER_TEMP/echo-install.XXXXXXXX")"
+          mkdir -p avds
+          export ANDROID_AVD_HOME="$PWD/avds" ANDROID_SERIAL=emulator-5554
+          adb start-server
+          emulator -accel-check
+          printf 'no\n' | avdmanager create avd -n check -k 'system-images;android-36;google_apis;x86_64' --force
+          emulator -avd check -port 5554 -no-window -no-boot-anim -no-snapshot -no-audio -gpu swiftshader_indirect -no-metrics -partition-size 7168 >emulator.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          trap 'tail -20 emulator.log; adb devices' ERR
+          timeout 180 adb wait-for-device
+          timeout 250 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          adb shell wm dismiss-keyguard
+          if adb shell pm list packages | tr -d '\r' | grep -Fx 'package:com.hz.echo'; then exit 1; fi
+          adb install --no-incremental "$apk"
+          adb shell dumpsys package com.hz.echo > after
+          grep -F 'versionName=1.1.31' after
+          adb shell am start -W -n com.hz.echo/.MainActivity
+          sleep 7
+          adb shell pidof com.hz.echo || { adb logcat -d -s AndroidRuntime:E | tail -30; exit 1; }
+          echo 'PASS fresh install and startup of 1.1.31 compatibility package'
+      - name: Publish APK and SHA-256 without the signing credentials
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export GH_REPO=KoalaHZ/echo
+          sha256sum --check echo-1.1.31.apk.sha256
+          file=echo-1.1.31-compat.apk
+          mv echo-1.1.31.apk "$file"
+          sha256sum "$file" > "$file.sha256"
+          cat "$file.sha256"
+          gh release create apk-1.1.31-compat "$file" "$file.sha256" \
+            --target "$GITHUB_SHA" --latest=false --title 'Echo 1.1.31 全新安装兼容版' \
+            --notes '适用于 Android 13 及以上的 arm64-v8a 手机。此包包含 V1、V2 和 V3 签名，供尚未安装 Echo 的设备使用。已安装 1.0.13 的用户请保留原有应用和数据，使用原 1.1.31 升级包。'
+          gh release view apk-1.1.31-compat --json url,assets,isDraft,isPrerelease --jq '{url,isDraft,isPrerelease,assets:[.assets[]|{name,size,digest}]}'
