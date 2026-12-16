@@ -1,0 +1,65 @@
+name: Echo published APK installation
+on:
+  push:
+    branches: [codex/echo-install-check]
+    paths: ['.github/workflows/installed.yml']
+permissions:
+  contents: read
+jobs:
+  device:
+    name: Android 16 - ${{ matrix.mode }}
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [upgrade, fresh]
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - name: Prepare Android 16
+        run: |
+          sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "emulator" "system-images;android-36;google_apis;x86_64"
+      - name: Install the actual public releases, with no repacking or test signing
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          export ANDROID_SERIAL=emulator-5554
+          printf 'no\n' | avdmanager create avd -n check -k 'system-images;android-36;google_apis;x86_64' --force
+          emulator -avd check -port 5554 -no-window -no-boot-anim -no-snapshot -no-audio -gpu swiftshader_indirect -no-metrics -partition-size 7168 >emulator.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl -fsSL --retry 3 -o echo.apk 'https://github.com/KoalaHZ/echo/releases/download/apk-1.1.28/echo.apk'
+          echo '111b4dc2b3225f4178959eab2b8674c2c064afb6b0be6e65734d3831c142fac4  echo.apk' | sha256sum -c -
+          aapt dump badging echo.apk > info
+          grep -E '^package:|^sdkVersion:|^targetSdkVersion:|^native-code:' info
+          apksigner verify --verbose --print-certs echo.apk || echo 'Default verification failed'
+          apksigner verify --verbose --print-certs --min-sdk-version 36 --max-sdk-version 36 echo.apk
+          apksigner lineage --in echo.apk --print-certs --verbose
+          zipalign -c -P 16 4 echo.apk || echo '16K alignment failed'
+          if [ "$MODE" = upgrade ]; then
+            curl -fsSL --retry 3 -o old.apk 'https://github.com/KoalaHZ/echo/releases/download/apk-1.0.13/echo-1.0.13.apk'
+            echo '1b71fdb793221531915b6ae259ed2b0156a29fa22b4c09491aaa08a5ad2d327d  old.apk' | sha256sum -c -
+            apksigner verify --print-certs old.apk | grep 'certificate SHA-256 digest'
+          fi
+          timeout 200 adb wait-for-device
+          timeout 250 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          adb shell getprop ro.product.cpu.abilist
+          adb shell wm dismiss-keyguard
+          adb shell df -h /data
+          if [ "$MODE" = upgrade ]; then
+            adb install --no-incremental old.apk
+            adb shell am start -W -n com.hz.echo/.MainActivity
+            sleep 4
+            adb shell am force-stop com.hz.echo
+          fi
+          if ! adb install --no-incremental -r echo.apk; then
+            adb logcat -d -s PackageManager PackageInstallerSession ApkSignatureVerifier | tail -50
+            exit 1
+          fi
+          adb shell dumpsys package com.hz.echo | grep -E 'versionName=|versionCode=|signatures='
+          adb shell am start -W -n com.hz.echo/.MainActivity
+          sleep 7
+          adb shell pidof com.hz.echo || { adb logcat -d -s AndroidRuntime:E | tail -40; exit 1; }
+          echo "PASS $MODE installed and running"
