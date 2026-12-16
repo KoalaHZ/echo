@@ -15,20 +15,11 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: "24"
-      - name: Check the compatible lockfile update
+      - name: Enforce locked dependency checks
         run: |
-          npm install --package-lock-only --ignore-scripts --no-audit
-          sha256sum package-lock.json
-          git diff --stat
-          git diff -- package-lock.json | head -150
-          node -p "JSON.stringify(require('./package-lock.json').packages['node_modules/tar'])"
-      - name: Review direct and transitive dependencies
-        run: |
-          npm audit --omit=dev --json > "$RUNNER_TEMP/prod.json" || true
-          npm audit --json > "$RUNNER_TEMP/audit.json" || true
-          for scope in prod audit; do
-            jq -e '.metadata.vulnerabilities, .vulnerabilities' "$RUNNER_TEMP/$scope.json"
-          done
+          echo "9eacb0d00b4feb2d9a6aafb6497b99a50ee74110c5a1b0bbdd75a10e95acf720  package-lock.json" | sha256sum -c -
+          npm audit --omit=dev --audit-level=high
+          npm audit --audit-level=high
       - name: Rebuild the web UI from locked source without install hooks
         run: |
           npm ci --ignore-scripts --no-audit
@@ -37,5 +28,3 @@ jobs:
           sha256sum dist/index.html dist/assets/*.js dist/assets/*.css
           node scripts/check-speaking.mjs
           npx --no-install cap sync android
-      - name: Require a clean high-severity audit
-        run: npm audit --audit-level=high

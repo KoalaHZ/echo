@@ -1,7 +1,7 @@
 name: Android verification
 on:
   push:
-    branches: ['codex/echo-package-d16f0c4']
+    branches: ['codex/echo-release-audit-23']
   workflow_dispatch:
   pull_request:
     branches: [main]
@@ -45,7 +45,11 @@ jobs:
           grep -E '<testsuite .*tests="[1-9][0-9]*"' recording-tests/build/test-results/test/TEST-com.hz.echo.RecordingArchiveTest.xml
 
       - name: Install dependencies
-        run: npm ci
+        run: |
+          npm ci --ignore-scripts --no-audit
+          npm audit --audit-level=high
+          npm audit --omit=dev --audit-level=high
+          npm ls tar
 
       - name: Run unit tests
         run: npm test
@@ -80,7 +84,7 @@ jobs:
         run: node scripts/check-speaking.mjs
 
       - name: Copy web app into Android project
-        run: npx cap sync android
+        run: npx --no-install cap sync android
 
       - name: Download bundled speech engine and models
         run: bash scripts/fetch_models.sh
@@ -107,11 +111,33 @@ jobs:
           aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
           "$aapt" dump badging "$apk" > "$RUNNER_TEMP/echo-info.txt"
           grep -F "package: name='com.hz.echo' versionCode='$APP_VERSION_CODE' versionName='$APP_VERSION_NAME'" "$RUNNER_TEMP/echo-info.txt"
+          "$aapt" dump permissions "$apk"
+          python3 - "$apk" <<'PY'
+          import hashlib, sys, zipfile
+          def measure(filename):
+              with zipfile.ZipFile(filename) as z:
+                  names = sorted(z.namelist())
+                  assert len(names) == len(set(names))
+                  baseline = hashlib.sha256()
+                  web = hashlib.sha256()
+                  for name in names:
+                      if name == 'AndroidManifest.xml':
+                          continue
+                      dest = web if name=='assets/public/index.html' or (name.startswith('assets/public/assets/') and name.endswith(('.js','.css'))) else baseline
+                      dest.update(name.encode('utf-8') + b'\0')
+                      with z.open(name) as f:
+                          dest.update(hashlib.file_digest(f,'sha256').digest())
+                  print('Payload',len(names),baseline.hexdigest(),web.hexdigest())
+                  return baseline.hexdigest(),web.hexdigest()
+          native,web = measure(sys.argv[1])
+          if native != '012eeb5ff263c9f564103adc7f07df20bd412f981600b6fc170b97676be87597':
+              sys.exit("Non-UI files differ from 1.0.19, inspect before release.")
+          PY
           sha256sum "$apk"
           stat -c 'APK_BYTES=%s' "$apk"
 
       - name: Save unsigned build for local signing
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.before == 'd16f0c41ec53a6abe24a87a92d7d2903eef22da2')
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/echo-release-audit-23')
         uses: actions/upload-artifact@v4
         with:
           name: echo-unsigned-${{ github.run_number }}
