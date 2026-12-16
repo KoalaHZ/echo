@@ -15,6 +15,12 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: "24"
+      - name: Check the compatible lockfile update
+        run: |
+          npm audit fix --ignore-scripts --package-lock-only --audit-level=high || true
+          git diff --stat
+          git diff -- package-lock.json | head -150
+          node -p "JSON.stringify(require('./package-lock.json').packages['node_modules/tar'])"
       - name: Review direct and transitive dependencies
         run: |
           npm audit --omit=dev --json > "$RUNNER_TEMP/prod.json" || true
@@ -29,5 +35,6 @@ jobs:
           npm run build
           sha256sum dist/index.html dist/assets/*.js dist/assets/*.css
           node scripts/check-speaking.mjs
+          npx --no-install cap sync android
       - name: Require a clean high-severity audit
         run: npm audit --audit-level=high
