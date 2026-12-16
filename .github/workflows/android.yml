@@ -64,6 +64,8 @@ jobs:
           echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.hz.echo" android:versionCode="19" android:versionName="1.0.19"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/><application android:hasCode="false"/></manifest>' > "$root/AndroidManifest.xml"
           aapt2 link -I "$ANDROID_HOME/platforms/android-36/android.jar" --manifest "$root/AndroidManifest.xml" -o "$root/base.apk"
           apksigner sign "${old[@]}" --next-signer "${new[@]}" --lineage "$vault/echo.lineage" --rotation-min-sdk-version 33 --out "$root/local-apks/echo-1.0.19.apk" "$root/base.apk"
+          apksigner verify --verbose --print-certs --min-sdk-version 36 --max-sdk-version 36 "$root/local-apks/echo-1.0.19.apk" | grep -E 'Number of signers|certificate SHA-256'
+          sha256sum "$vault/echo.cer"
           rm "$vault/before.p12"
           python3 -I -B scripts/echo-local/sign_echo.py "$root" "$RUNNER_TEMP/build.zip"
           test -s "$root/local-apks/echo-1.1.23.apk"
