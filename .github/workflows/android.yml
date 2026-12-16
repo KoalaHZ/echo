@@ -148,8 +148,12 @@ jobs:
                           if hashlib.file_digest(aa,'sha256').digest()!=hashlib.file_digest(bb,'sha256').digest():
                               changes.add(key)
                   print('Changed entries from 1.1.28:', sorted(changes)[:30])
-                  if any(k.startswith(('lib/','assets/')) for k in changes):
-                      sys.exit('Unexpected change to libraries or app assets')
+                  # A new minSdk also changes the DEX-specific startup profile. Constrain the
+                  # complete delta and verify the previously tested API 33 build fingerprint.
+                  expected = {'AndroidManifest.xml','classes.dex','resources.arsc','res/xC.xml',
+                              'assets/dexopt/baseline.prof','assets/dexopt/baseline.profm'}
+                  if changes != expected or native != 'd2723dc89b869848884357d4a0816cb12438472616ccd9149e5887cb3d2b2056':
+                      sys.exit('Release differs from reviewed API 33 payload')
           assert web=='6c2c64fd46230726685ba006120c1785b6558d375310641f2a8176e4388e74fb'
           PY
           sha256sum "$apk"
