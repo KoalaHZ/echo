@@ -24,9 +24,13 @@
   - 模型和 AAR 不入库，构建前由 `scripts/fetch_models.sh` 下载（CI 已包含）；只打包 arm64-v8a；APK 约 700 MB（识别模型 630 MB）
 - 发布签名在受信任设备上完成，参见 ANDROID_RELEASE.md。禁止提交密钥和密码。
 
-## 构建与发布
-- Android CI 仅做验证和手动生成未签名产物，不自动发布。
-- 示范人声：CI 用 `scripts/list_sentences.ts` 列出所有内置句子，从 `voice-cache` 预发布版下载已录好的 `voices.tar`，只给新增/改动的句子用 Kokoro（af_heart sid 3 / bf_emma sid 21）补录，不写回缓存。不要删 `voice-cache` 这个 release，否则下次构建要重录约一小时
+## 构建与发布（2026-12-17 交接后的现状）
+- 用户手机现装 `echo-1.1.31-compat.apk`（tag `apk-1.1.31-compat`，提交 b48c882，versionCode 31，V1+V2+V3 新证书 SHA-256 825de75b…f2a5）。新版本以它为覆盖安装起点，versionCode 必须 > 31。appId `com.hz.echo`、数据键 `echo-data-v1` 不变
+- 构建与签名分离：`android.yml` 只在 push `codex/echo-android-install`（或手动、PR 到 main）时构建测试未签名 APK（`ECHO_PLATFORM_RECEIVERS=true` → minSdk 33、去掉 AndroidX 旧兼容权限，避免 DUPLICATE_PERMISSION）。不签名、不发 Release、不清理 Release
+- 签名只在 `codex/echo-cloud-release` 分支、GitHub Environment `echo-signing-prod`（`ECHO_STORE_B64` / `ECHO_STORE_PASS` / `ECHO_LINEAGE_B64`）。`echo-compat.yml`（全新安装兼容包）和 `echo-cloud.yml`（1.0.13 迁移包）写死了源运行、提交、Artifact、摘要、版本、标签；每次发版要换成新的成功构建的值并审核，不要直接重跑或删校验。发布用独立标签、`--latest=false`，给用户兼容包直链
+- 旧 keystore 曾公开，**禁止再用**。`main` 上旧的 `android.yml` 仍会在 push main 时用旧密钥签名、发 Release 并只保留 3 个 `apk-*`（会删掉 1.1.31 的发布）：在 main 快进到新代码之前，不要 push main、不要在 main 上手动运行 Android 工作流
+- 发版回归：隔离 Android 16 模拟器里先装公开兼容包，再用新正式包覆盖安装、启动，检查学习记录和录音；另测全新安装
+- 示范人声：CI 用 `scripts/list_sentences.ts` 列出所有内置句子，从 `voice-cache` 预发布版下载已录好的 `voices.tar`，只给新增/改动的句子用 Kokoro（af_heart sid 3 / bf_emma sid 21）补录，不写回缓存。不要删 `voice-cache` 这个 release
 - 本地：Node ≥ 24；`npm ci && npm run dev`（端口 5190，浏览器里用文字输入模拟跟读）；`npm test`；`npx tsc -b`
 
 ## 使用者背景（决定内容方向）
@@ -34,7 +38,7 @@
 - 新内容优先：职场（财务、会议、电话、邮件跟进）、新加坡生活场景、亲子日常和幼儿园主题
 
 ## 已知限制 / 后续可做
-- HZ 的手机：一加 PJZ110（国行 ColorOS，Android 16），原本没有 Google 语音服务，系统识别只能走弹窗——这是做内置引擎的原因
+- HZ 的手机：一加 13 / PJZ110（国行 ColorOS 16.0.10，Android 16），原本没有 Google 语音服务，系统识别只能走弹窗——这是做内置引擎的原因
 - 评分基于"识别出的词"，识别器会把发音往真词上纠正，所以抓得到读错、漏读，抓不到细微口音
 - 回放录音只在内置引擎下有；系统引擎下没有（SpeechRecognizer 不给音频）
 - 内置识别没有实时字幕（Parakeet 是整句识别）；要实时可换 streaming zipformer
