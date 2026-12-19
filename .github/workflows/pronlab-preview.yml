@@ -1,0 +1,132 @@
+name: Echo pronunciation lab preview
+on:
+  push:
+    branches: [codex/echo-pronunciation-lab]
+    paths: ['.github/workflows/pronlab-preview.yml']
+permissions:
+  contents: read
+concurrency: echo-pronlab-preview
+env:
+  LAB_SOURCE: 44993183c85203b0781ad6b7618cb35e427dd95d
+  APK: Echo-PronLab-1.2.0-lab1.apk
+  TAG: pronlab-1.2.0-lab1
+
+jobs:
+  build:
+    if: github.repository == 'KoalaHZ/echo' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.LAB_SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test and prepare offline assets
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$LAB_SOURCE"
+          npm ci --ignore-scripts --no-audit
+          npm test
+          python3 -m pip install -q pronunciada==1.4.1
+          bash scripts/prepare_pronunciation.sh
+          node --import tsx scripts/list_sentences.ts > /tmp/echo-lab-sentences.json
+          mkdir -p voice-cache
+          curl -fsSL --retry 3 https://github.com/KoalaHZ/echo/releases/download/voice-cache/voices.tar -o /tmp/echo-lab-voices.tar
+          echo 'bb4111d5803102024b6f083be3bea3f1443160110db525b2228ed27a424bcf53  /tmp/echo-lab-voices.tar' | sha256sum -c -
+          tar xf /tmp/echo-lab-voices.tar -C voice-cache
+          python3 scripts/render_voices.py /tmp/echo-lab-sentences.json voice-cache public/voice
+          npm run build
+          npx --no-install cap sync android
+          bash scripts/fetch_models.sh
+      - name: Assemble isolated ARM64 application
+        env:
+          ECHO_PLATFORM_RECEIVERS: 'true'
+          APP_VERSION_CODE: '1'
+          APP_VERSION_NAME: 1.2.0-lab1
+        run: |
+          set -euo pipefail
+          cd android
+          bash gradlew :app:assembleRelease --no-daemon
+      - name: Verify package and sign with a disposable lab-only certificate
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          src=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          aapt dump badging "$src" > identity
+          grep -F "package: name='com.hz.echo.pronlab' versionCode='1' versionName='1.2.0-lab1'" identity
+          grep -Fx "sdkVersion:'33'" identity
+          grep -Fx "native-code: 'arm64-v8a'" identity
+          aapt dump permissions "$src" > permissions
+          ! grep -q DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION permissions || exit 1
+          grep -F "name='android.permission.RECORD_AUDIO'" permissions
+          python3 - "$src" <<'PY'
+          import json, sys, zipfile, pathlib
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names = z.namelist()
+              assert len(names) == len(set(names))
+              assert not any(n.endswith(('.p12','.jks','.keystore','.pem','.pk8')) for n in names)
+              assert sum(n.endswith('.ogg') for n in names) == 2420
+              assert z.getinfo('assets/models/asr/encoder.int8.onnx').file_size > 600000000
+              for p in pathlib.Path('dist').rglob('*'):
+                  if p.is_file():
+                      assert z.read('assets/public/' + str(p.relative_to('dist'))) == p.read_bytes()
+              assert sum(len(json.loads(z.read(n))) for n in names if n.startswith('assets/public/pronunciation/targets/') and n.endswith('.json')) == 15845
+          PY
+          zipalign -c -P 16 4 "$src"
+          (
+            umask 077
+            dir=$(mktemp -d)
+            trap 'rm -rf "$dir"' EXIT
+            export LAB_PASS=$(openssl rand -hex 32)
+            keytool -genkeypair -keystore "$dir/lab.p12" -storetype PKCS12 -alias lab -keyalg RSA -keysize 3072 -validity 3650 -dname 'CN=Echo Pronunciation Lab Test Only' -storepass:env LAB_PASS -noprompt
+            apksigner sign --ks "$dir/lab.p12" --ks-pass env:LAB_PASS --ks-key-alias lab --min-sdk-version 23 --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --out "$APK" "$src"
+          )
+          apksigner verify --verbose --min-sdk-version 23 --print-certs "$APK" > verified
+          for n in 1 2 3; do grep -E "^Verified using v$n scheme .*: true$" verified; done
+          apksigner verify "$APK"
+          zipalign -c -P 16 4 "$APK"
+          sha256sum "$APK" | tee "$APK.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lab-signed
+          path: |
+            Echo-PronLab-1.2.0-lab1.apk
+            Echo-PronLab-1.2.0-lab1.apk.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  preview:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: lab-signed
+      - name: Publish separate prerelease and verify anonymous download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum -c "$APK.sha256"
+          gh release create "$TAG" "$APK" "$APK.sha256" -R "$GITHUB_REPOSITORY" --target "$LAB_SOURCE" --prerelease --latest=false --title "Echo 发音实验版 1.2.0-lab1" --notes "Android 13 及以上，ARM64。手机点击 Echo-PronLab-1.2.0-lab1.apk 安装。独立测试包 com.hz.echo.pronlab，与正式版共存，学习记录互相独立。请保留正式版。实验版使用一次性测试签名，后续版本可能无法覆盖安装。使用内置离线引擎手动跟读，查看发音、流利度、韵律及逐词回听。"
+          mkdir downloaded
+          ( cd downloaded
+            curl -fsSL --retry 5 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$APK" -o "$APK"
+            sha256sum -c "../$APK.sha256"
+          )
+          echo "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$APK"
