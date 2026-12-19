@@ -6,12 +6,14 @@ sourceSets {
         java {
             srcDirs = ['../app/src/main/java']
             include 'com/hz/echo/RecordingArchive.java'
+            include 'com/hz/echo/SentenceEndpoint.java'
         }
     }
     test {
         java {
             srcDirs = ['../app/src/test/java']
             include 'com/hz/echo/RecordingArchiveTest.java'
+            include 'com/hz/echo/SentenceEndpointTest.java'
         }
     }
 }

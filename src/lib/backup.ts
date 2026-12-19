@@ -27,6 +27,7 @@ export function validateData(d: unknown): asserts d is Data {
   }
   const s = d.settings;
   if (!str(s.accent) || !str(s.engine) || !["en-US","en-GB"].includes(s.accent) || !["builtin","system"].includes(s.engine) ||
+      (s.quickStop !== undefined && typeof s.quickStop !== "boolean") ||
       (s.pronunciation !== undefined && typeof s.pronunciation !== "boolean") ||
       !n(s.rate) || s.rate < 0.4 || s.rate > 2 ||
       !["autoPlay","splitLong","preferOffline","showZh","marks","modelVoice"].every(k=>typeof s[k]==="boolean")) fail();

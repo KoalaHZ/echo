@@ -7,7 +7,39 @@ export type Assessment =
   | { status: "ready"; accuracy: number; fluency: number; prosodic: number; words: SoundWord[] }
   | { status: "loading" | "unsupported" | "error" | "retry" };
 
+type Ready = Extract<Assessment, { status: "ready" }>;
+export type Scores = Pick<Ready, "accuracy" | "fluency" | "prosodic">;
+type Summary = Scores & { take: string; flagged: (string | null)[] };
+
+export function pointsDelta(value: number, previous: number) {
+  const diff = Math.round(value * 100) - Math.round(previous * 100);
+  return diff > 0 ? "+" + diff : diff === 0 ? "持平" : String(diff);
+}
+
 export class PronunciationSession {
+  // Only numeric results and marked words. Never cache recordings or alignment times.
+  private history = new Map<string, Summary[]>();
+
+  compare(sentence: string, take: string, result: Ready) {
+    const key = sentence.trim();
+    const recent = this.history.get(key) ?? [];
+    if (recent.at(-1)?.take !== take) {
+      const { accuracy, fluency, prosodic, words } = result;
+      recent.push({ take, accuracy, fluency, prosodic, flagged: words.map(w => w.review ? w.text : null) });
+      if (recent.length > 2) recent.shift();
+      this.history.delete(key);
+      this.history.set(key, recent);
+      if (this.history.size > 32) this.history.delete(this.history.keys().next().value!);
+    }
+    return recent.at(-2);
+  }
+
+  undo(take: string) {
+    for (const recent of this.history.values()) {
+      if (recent.at(-1)?.take === take) recent.pop();
+    }
+  }
+
   private worker?: Worker;
   private timer?: ReturnType<typeof setTimeout>;
   private job = 0;

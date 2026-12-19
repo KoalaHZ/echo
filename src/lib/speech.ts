@@ -43,7 +43,7 @@ export interface Diagnosis {
 
 interface EchoSpeechPlugin {
   available(): Promise<{ available: boolean }>;
-  listen(o: { lang: string; preferOffline: boolean; prompt?: string; engine?: Engine; maxSeconds?: number }): Promise<{
+  listen(o: { lang: string; preferOffline: boolean; prompt?: string; engine?: Engine; maxSeconds?: number; sentenceWords?: number }): Promise<{
     matches: string[];
     confidence: number[];
     route: string;
@@ -132,6 +132,7 @@ export async function listen(
   h: ListenHandlers = {},
   prompt?: string,
   maxSeconds = 20,
+  sentenceWords = 0,
 ): Promise<string> {
   if (isNative) {
     const subs = await Promise.all([
@@ -140,7 +141,7 @@ export async function listen(
       EchoSpeech.addListener("state", (d) => h.onState?.(d.state)),
     ]);
     try {
-      const r = await EchoSpeech.listen({ lang, preferOffline, prompt, engine, maxSeconds });
+      const r = await EchoSpeech.listen({ lang, preferOffline, prompt, engine, maxSeconds, sentenceWords });
       lastRoute = { route: r.route, lang: r.lang, duration: r.duration, takeId: r.takeId };
       return r.matches[0] ?? "";
     } catch (e) {

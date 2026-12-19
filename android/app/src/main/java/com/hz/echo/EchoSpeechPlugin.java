@@ -432,6 +432,7 @@ public class EchoSpeechPlugin extends Plugin {
                 }
             },
             maxSeconds,
+            call.getInt("sentenceWords", 0),
             new OfflineSpeech.Result<String>() {
                 @Override
                 public void ok(String text) {

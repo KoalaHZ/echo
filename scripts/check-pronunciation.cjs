@@ -1,5 +1,5 @@
 // Run in a fresh Chromium profile. Only the Capacitor bridge is simulated.
-// Requires playwright, Chromium and ffmpeg. Uses the real bundled worker and the first Kokoro clip.
+// Requires playwright, Chromium and ffmpeg. Uses the real bundled worker and the final clip in Asking to clarify.
 const { chromium } = require("playwright");
 const { execFileSync } = require("node:child_process");
 const { strict: assert } = require("node:assert");
@@ -19,11 +19,12 @@ const { strict: assert } = require("node:assert");
   });
   try {
     const sample = JSON.parse(execFileSync("node", ["--import", "tsx", "-e",
-      'const {TRACKS}=require("./src/content");const {parseLines}=require("./src/content/types");const {voiceKey}=require("./src/lib/voicekey");const text=parseLines(TRACKS[0].texts[0].lines)[0].en;console.log(JSON.stringify({text,key:voiceKey(text)}))'
+      'const {TRACKS}=require("./src/content");const {parseLines}=require("./src/content/types");const {voiceKey}=require("./src/lib/voicekey");const text=parseLines(TRACKS.flatMap(t => t.texts).find(t => t.id === "w1-clarify").lines).at(-1).en;console.log(JSON.stringify({text,key:voiceKey(text)}))'
     ], {encoding:"utf8"}));
-    const pcm = execFileSync("ffmpeg", ["-v", "error", "-i", "dist/voice/us/" + sample.key + ".ogg",
+    const audio = accent => execFileSync("ffmpeg", ["-v", "error", "-i", "dist/voice/" + accent + "/" + sample.key + ".ogg",
       "-ac", "1", "-ar", "16000", "-f", "s16le", "-"]).toString("base64");
-    await page.addInitScript(({ pcm }) => {
+    await page.addInitScript(({ pcm, alternate }) => {
+      window.analyses = [];
       window.androidBridge = {};
       window.clips = [];
       let seq = 0;
@@ -31,17 +32,34 @@ const { strict: assert } = require("node:assert");
         PluginHeaders: ["App","EchoSpeech"].map(name => ({ name, methods:
           "addListener removeListener available stopSpeaking listen speak cancel prefetch assessmentPcm playWord playRecording".split(" ").map(name => ({ name, rtype:"promise" })) })),
         nativePromise: async (_, method, options) => {
-          if (method === "listen") return { matches:[options.prompt], route:"builtin", lang:"en-US", takeId: String(++seq) };
-          if (method === "assessmentPcm") return { pcm: window.silent ? "AAAA" : pcm };
+          if (method === "listen") {
+            window.lastPrompt = options;
+            return { matches:[options.prompt], route:"builtin", lang:"en-US", takeId: String(++seq) };
+          }
+          if (method === "assessmentPcm") {
+            window.analyses.push(options.takeId);
+            return { pcm: window.silent ? "AAAA" : seq === 2 ? alternate : pcm };
+          }
           if (method === "playWord") window.clips.push(options);
           return { available:true, lang:"en-US" };
         }
       };
-    }, { pcm });
+    }, { pcm: audio("us"), alternate: audio("gb") });
     await page.goto(origin);
     page.setDefaultTimeout(20000);
+    await page.waitForFunction(() => localStorage.getItem("echo-data-v1"));
+    await page.evaluate(() => {
+      const d = JSON.parse(localStorage.getItem("echo-data-v1"));
+      d.currentId = "w1-clarify";
+      d.texts.find(t => t.id === d.currentId).pos = 7;
+      localStorage.setItem("echo-data-v1", JSON.stringify(d));
+    });
+    await page.reload();
+    assert.equal(sample.text, "That makes sense now.");
     await page.click(".mic");
     await page.waitForSelector(".pron-panel");
+    assert.equal(await page.evaluate(() => window.lastPrompt.sentenceWords), 4);
+    assert.equal(await page.evaluate(() => window.lastPrompt.prompt), sample.text);
     console.log(sample.text, await page.innerText(".pron-panel"));
     assert.equal(await page.locator(".pron-scores b").count(), 3);
     assert.equal(await page.innerText(".grade strong"), "5");
@@ -50,6 +68,20 @@ const { strict: assert } = require("node:assert");
     const [clip] = await page.evaluate(() => window.clips);
     assert(clip.takeId === "1" && clip.endMs > clip.startMs && clip.startMs >= 0);
     assert.equal(await page.evaluate(() => document.querySelector(".screen").scrollWidth <= document.querySelector(".screen").clientWidth), true);
+    assert.equal(await page.locator(".pron-delta").count(), 0);
+    const initial = await page.locator(".pron-scores b").allInnerTexts();
+    await page.getByRole("button", { name: "自动跟读", exact: true }).click();
+    await page.waitForSelector(".pron-delta");
+    assert.match(await page.innerText(".notice"), /本轮练习已结束/);
+    assert.equal(await page.locator(".pron-delta").count(), 3);
+    const current = await page.locator(".pron-scores b").allInnerTexts();
+    assert.notDeepEqual(current, initial);
+    const changes = await page.locator(".pron-delta").allInnerTexts();
+    console.log("Second recording", current, changes);
+    assert.deepEqual(changes, initial.map((v,i) => {
+      const diff = Number(current[i]) - Number(v);
+      return "上次 " + v + " · " + (diff === 0 ? "持平" : diff > 0 ? "+" + diff : diff);
+    }));
     if (process.env.ECHO_SCREENSHOT) await page.screenshot({ path: process.env.ECHO_SCREENSHOT });
     await page.click(".undo-score");
     await page.waitForSelector(".pron-panel", {state:"detached"});
@@ -61,12 +93,25 @@ const { strict: assert } = require("node:assert");
     await page.evaluate(() => { window.silent = false; });
     await page.click(".mic");
     await page.waitForSelector(".grade");
-    await page.click('[aria-label="下一句"]');
+    await page.waitForSelector(".pron-delta");
+    assert.ok((await page.locator(".pron-delta").allInnerTexts()).every(s => s.includes("持平")));
+    await page.click('[aria-label="上一句"]');
     await page.waitForTimeout(1000);
     assert.equal(await page.locator(".pron-panel,.pron-status").count(), 0);
+    // Start from the penultimate sentence. Do not request PCM until auto stops.
+    await page.getByRole("button", {name:"自动跟读", exact:true}).click();
+    await page.waitForSelector(".pron-delta");
+    assert.deepEqual(await page.evaluate(() => window.analyses), ["1","2","3","4","6"]);
+    await page.click('[aria-label="上一句"]');
+    await page.evaluate(() => { window.silent = true; });
+    await page.getByRole("button", {name:"自动跟读", exact:true}).click();
+    await page.getByRole("button", {name:"暂停看发音", exact:true}).click();
+    await page.waitForTimeout(900);
+    assert.equal(await page.evaluate(() => window.analyses.at(-1)), "7");
+    assert.equal(await page.evaluate(() => window.lastPrompt.prompt), "Could you give me an example?");
     assert.deepEqual(external, []);
     assert.deepEqual(errors, []);
-    console.log("OK: offline scoring, word playback request, undo, silence, navigation");
+    console.log("OK: offline scoring, auto finish, repeat comparison, word playback request, undo, silence, navigation");
   } finally {
     await browser.close();
     server.httpServer.close();

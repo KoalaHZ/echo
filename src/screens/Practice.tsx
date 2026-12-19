@@ -67,7 +67,9 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   const [playing, setPlaying] = useState<Speed | null>(null);
   const [notice, setNotice] = useState("");
   const [hasRecording, setHasRecording] = useState(false);
-  const [take, setTake] = useState<string>();
+  const [recorded, setTake] = useState<{ sentence: string; id: string }>();
+  // Navigation renders the new prompt before the reset effect clears the old result.
+  const take = recorded?.sentence === sentence ? recorded.id : undefined;
   const [session] = useState(() => new PronunciationSession());
   useEffect(() => () => session.dispose(), [session]);
   const [sheet, setSheet] = useState<{ text: string; heard?: string } | null>(null);
@@ -255,15 +257,20 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         {
           onPartial: x=>{if(current===recordingId.current) setPartial(x);},
           onLevel: x=>{if(current===recordingId.current) setLevel(x);},
-          onState: (s) => current===recordingId.current && s === "processing" && setPhase("processing"),
+          onState: (s) => {
+            if (current !== recordingId.current) return;
+            if (s === "speaking") setPartial(previous => previous || "正在听…");
+            if (s === "processing") setPhase("processing");
+          },
         },
-        sentence,
+        sentence, 20, settings.quickStop === false ? 0 : words(sentence).length,
       );
       if (current !== recordingId.current) return null;
       if (!hasSpeech(heard)) throw Error("没听清，请重新跟读。本次不计分。");
       const s = finish(heard);
       setHasRecording(lastRoute?.route === "builtin");
-      if (settings.pronunciation !== false && !autoOn.current && lastRoute?.route === "builtin") setTake(lastRoute.takeId);
+      if (settings.pronunciation !== false && lastRoute?.route === "builtin" && lastRoute.takeId)
+        setTake({ sentence, id: lastRoute.takeId });
       if (lastRoute && lastRoute.lang !== settings.accent)
         setNotice(`这台手机不能用${settings.accent === "en-GB" ? "英音" : "美音"}识别，已自动改用美音识别。`);
       return s;
@@ -285,6 +292,8 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
     stopRun();
     void stopSpeaking();
     before.current = null;
+    if (take) session.undo(take);
+    setTake(undefined);
     update(d => undoAttempt(d, prior));
     setScore(null);
     setTyped("");
@@ -300,6 +309,10 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       return;
     }
     if (mode === "typed") return;
+    if (run === "auto" && phase === "result" && take) {
+      toggleAuto();
+      return;
+    }
     if (run) stopRun();
     await record();
   }
@@ -327,13 +340,13 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         return;
       }
       if (s.passed || tries >= 3) {
-        await sleep(s.passed ? 1100 : 1600);
-        if (runId.current !== id) return;
         if (isLast) {
           stopRun();
           setNotice(s.passed ? "本轮练习已结束，可回听核对。" : "已尝试三次，本句仍需复练。");
           return;
         }
+        await sleep(s.passed ? 600 : 1600);
+        if (runId.current !== id) return;
         goTo(pos + 1, true);
         return;
       }
@@ -343,6 +356,11 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
 
   function toggleAuto() {
     if (run === "auto") {
+      if (phase === "result") {
+        stopRun();
+        void stopSpeaking();
+        return;
+      }
       recordingId.current++;
       setPhase("idle");
       stopRun();
@@ -355,6 +373,8 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       setNotice("电脑预览不能自动跟读，请在手机上用。");
       return;
     }
+    setPhase("idle");
+    setTake(undefined);
     autoOn.current = true;
     setRun("auto");
     autoCycle(++runId.current);
@@ -400,6 +420,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       </div>
     );
 
+  const canPause = run === "auto" && phase === "result" && !!take;
   const tokens = words(sentence);
   const display = score?.words ?? tokens.map((t) => ({ text: t, status: "plain" as const, heard: undefined }));
   const marks = settings.marks ? annotate(tokens) : null;
@@ -527,7 +548,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
           <Icon name={run === "all" ? "stop" : "headphones"} size={16} /> {run === "all" ? "停止" : "整篇连播"}
         </button>
         <button disabled={phase === "processing" && run !== "auto"} className={`chip${run === "auto" ? " on" : ""}`} onClick={toggleAuto}>
-          <Icon name={run === "auto" ? "stop" : "auto"} size={16} /> {run === "auto" ? "停止自动" : "自动跟读"}
+          <Icon name={run === "auto" ? "stop" : "auto"} size={16} /> {run === "auto" ? (canPause ? "暂停看发音" : "停止自动") : "自动跟读"}
         </button>
         {canReadAll && (
           <button
@@ -585,11 +606,11 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
             </div>
           </div>
         )}
-        {phase === "result" && score && take && hasRecording && !readAll && (
+        {phase === "result" && score && take && hasRecording && run !== "auto" && !readAll && (
           <Pronunciation key={take} take={take} sentence={sentence} session={session} checkContent={score.checks.length > 0} />
         )}
         {(phase === "listening" || phase === "processing") && (
-          <p className="partial">{partial || (phase === "processing" ? "正在识别…" : "请开始说…")}</p>
+          <p className="partial">{phase === "processing" ? "正在识别…" : partial || "请开始说…"}</p>
         )}
         {phase === "error" && <p className="error">{error}</p>}
         {notice && <p className="notice">{notice}</p>}
@@ -624,9 +645,9 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
             onClick={mic}
             disabled={phase === "processing" || mode === "typed"}
             style={{ ["--lvl" as string]: level.toFixed(2) }}
-            aria-label={phase === "listening" ? "说完了" : "开始跟读"}
+            aria-label={canPause ? "暂停并分析本句发音" : phase === "listening" ? "说完了" : "开始跟读"}
           >
-            <Icon name={phase === "listening" ? "stop" : phase === "result" || phase === "error" ? "redo" : "mic"} size={34} />
+            <Icon name={phase === "listening" || canPause ? "stop" : phase === "result" || phase === "error" ? "redo" : "mic"} size={34} />
           </button>
           <button
             className={`round${phase === "result" && score && score.passed ? " go" : ""}`}
@@ -638,7 +659,8 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
           </button>
         </div>
         <p className="mic-caption">
-          {phase === "listening"
+          {canPause ? "点中间按钮暂停，查看本句发音"
+            : phase === "listening"
             ? "说完会自动停止，也可以点一下结束"
             : isLast && text.bank && phase === "result"
               ? "这组练完了，点右边箭头换下一组 10 句"

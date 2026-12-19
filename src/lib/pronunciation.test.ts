@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PronunciationSession, type Assessment } from "./pronunciation";
+import { pointsDelta, PronunciationSession, type Assessment } from "./pronunciation";
 import { voiceKey } from "./voicekey";
 
 class TestWorker {
@@ -50,4 +50,27 @@ test("recording changes drop old PCM and results, a worker error allows retry", 
     session.dispose();
     globalThis.Worker = prev;
   }
+});
+
+test("same sentence compares distinct completed takes, with undo and no audio retention", () => {
+  const s = new PronunciationSession();
+  const take = { status: "ready", accuracy: .713, fluency: .87, prosodic: .81,
+    words: [{ text: "makes", review: true, stress: false, omitted: false, ipa: "", start: 0, end: .5 }] } as const;
+  const a = { ...take, words: [...take.words] };
+  const b = { ...a, accuracy: .83, words: [{ ...a.words[0], review: false }] };
+  assert.equal(s.compare("That makes sense now.", "1", a), undefined);
+  assert.equal(s.compare("That makes sense now.", "1", a), undefined);
+  assert.equal(s.compare("Another", "2", b), undefined);
+  const prev = s.compare("That makes sense now.", "3", b);
+  assert.deepEqual(prev, { take: "1", accuracy: .713, fluency: .87, prosodic: .81, flagged: ["makes"] });
+  assert.equal(s.compare("That makes sense now.", "3", b), prev);
+  s.undo("3");
+  assert.equal(s.compare("That makes sense now.", "4", b), prev);
+  assert.deepEqual(s.compare("That makes sense now.", "5", a)?.flagged, [null]);
+});
+
+test("point changes agree with the displayed rounded scores", () => {
+  assert.equal(pointsDelta(.855, .824), "+4");
+  assert.equal(pointsDelta(.71, .814), "-10");
+  assert.equal(pointsDelta(.711, .714), "持平");
 });

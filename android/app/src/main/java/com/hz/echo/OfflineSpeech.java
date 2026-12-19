@@ -386,8 +386,12 @@ public class OfflineSpeech {
         return r == null ? 0 : r.length / (double) MIC_RATE;
     }
 
-    @SuppressLint("MissingPermission")
     public void listen(Listener events, int maxSeconds, Result<String> done) {
+        listen(events, maxSeconds, 0, done);
+    }
+
+    @SuppressLint("MissingPermission")
+    public void listen(Listener events, int maxSeconds, int sentenceWords, Result<String> done) {
         if (recording) {
             done.fail("正在录音");
             return;
@@ -426,6 +430,7 @@ public class OfflineSpeech {
                 int loud = 0;
                 int quiet = 0;
                 int speechStart = -1;
+                int firstLoudFrame = 0;
                 int frames = 0;
                 while (!stopRequested && !cancelRequested && n + frame < all.length) {
                     int got = rec.read(buf, 0, frame, AudioRecord.READ_BLOCKING);
@@ -447,11 +452,13 @@ public class OfflineSpeech {
                         loud = rms > start ? loud + 1 : 0;
                         if (loud >= 3) {
                             speechStart = Math.max(0, n - got * 6);
+                            firstLoudFrame = frames - 2;
                             events.onState("speaking");
                         } else if (frames > 7000 / 30) break; // nothing said in 7 s
                     } else {
                         quiet = rms < keep ? quiet + 1 : 0;
-                        if (quiet >= (maxSeconds >= 30 ? 3600 : 1800) / 30) break;
+                        int spoken = frames - firstLoudFrame + 1 - quiet;
+                        if (quiet >= SentenceEndpoint.silenceFrames(maxSeconds, sentenceWords, spoken)) break;
                     }
                 }
                 rec.stop();

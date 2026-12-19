@@ -119,8 +119,14 @@ export default function SettingsScreen({ store }: { store: Store }) {
 
       <section className="group">
         {isNative && <Toggle
+          label="单句快速停录"
+          hint="内置引擎会按句长缩短等待。如果经常在句中停顿，关闭后可停顿约 1.8 秒。"
+          on={s.quickStop !== false}
+          set={(v) => set("quickStop", v)}
+        />}
+        {isNative && <Toggle
           label="离线发音反馈"
-          hint="使用内置引擎手动跟读课文或句库后，显示发音、流利度和韵律。可点词回听，仅供参考。"
+          hint="内置引擎手动跟读、自动跟读暂停或结束时分析发音。同一句完成两次分析可对比，点词回听。"
           on={s.pronunciation !== false}
           set={(v) => set("pronunciation", v)}
         />}

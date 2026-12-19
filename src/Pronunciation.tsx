@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { assessmentPcm, replayWord } from "./lib/speech";
-import { type Assessment, type PronunciationSession } from "./lib/pronunciation";
+import { pointsDelta, type Assessment, type PronunciationSession } from "./lib/pronunciation";
 import { Icon } from "./Icon";
 
 const messages = {
@@ -14,6 +14,7 @@ export default function Pronunciation({ sentence, take, session, checkContent }:
   sentence: string; take: string; session: PronunciationSession; checkContent: boolean;
 }) {
   const [result, setResult] = useState<Assessment>({ status: "loading" });
+  const [previous, setPrevious] = useState<ReturnType<PronunciationSession["compare"]>>();
   const [elapsed, setElapsed] = useState(0);
   const [selected, setSelected] = useState<number>();
   const [error, setError] = useState(false);
@@ -23,6 +24,7 @@ export default function Pronunciation({ sentence, take, session, checkContent }:
     const started = performance.now();
     return session.start(sentence, () => assessmentPcm(take), value => {
       setElapsed(performance.now() - started);
+      if (value.status === "ready") setPrevious(session.compare(sentence, take, value));
       setResult(value);
     });
   }, [take, sentence, session, attempt]);
@@ -32,7 +34,9 @@ export default function Pronunciation({ sentence, take, session, checkContent }:
       {result.status === "error" && <button onClick={() => retry(a => a + 1)}>重试</button>}
     </div>
   );
-  const { words, accuracy, fluency, prosodic } = result;
+  const { words } = result;
+  const cleared = words.filter((w, i) => !w.review && previous?.flagged[i] === w.text);
+  const added = words.filter((w, i) => w.review && previous?.flagged[i] === null);
   const choice = selected ?? Math.max(0, words.findIndex(w => w.review));
   const word = words[choice];
   const review = words.filter(w => w.review).length;
@@ -40,9 +44,14 @@ export default function Pronunciation({ sentence, take, session, checkContent }:
     <section className="pron-panel" aria-label="离线发音分析">
       <header><strong>发音反馈</strong><small>本机 {(elapsed / 1000).toFixed(2)} 秒 · 仅供参考</small></header>
       <div className="pron-scores">
-        {([["准确度", accuracy], ["流利度", fluency], ["韵律", prosodic]] as const).map(([label, value]) =>
-          <div key={label}><span>{label}</span><b>{Math.round(value * 100)}</b></div>)}
+        {([["准确度", "accuracy"], ["流利度", "fluency"], ["韵律", "prosodic"]] as const).map(([label, key]) =>
+          <div key={key}><span>{label}</span><b>{Math.round(result[key] * 100)}</b>
+            {previous && <small className="pron-delta">上次 {Math.round(previous[key] * 100)} · {pointsDelta(result[key], previous[key])}</small>}
+          </div>)}
       </div>
+      {!previous && <p>再读一次这句，就能对比三项分数和标记词。</p>}
+      {cleared.length > 0 && <p>本次不再标记 · {cleared.map(w => w.text).join("、")}</p>}
+      {added.length > 0 && <p className="pron-warn">新增回听词 · {added.map(w => w.text).join("、")}</p>}
       {checkContent && <p className="pron-warn">请先核对上方关键内容。发音分数不影响通关。</p>}
       <p>{review ? "建议回听 " + review + " 个标记词" : "点单词回听自己的发音"}</p>
       <div className="pron-words">
