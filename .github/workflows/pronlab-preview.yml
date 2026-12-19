@@ -7,9 +7,9 @@ permissions:
   contents: read
 concurrency: echo-pronlab-preview
 env:
-  LAB_SOURCE: 44993183c85203b0781ad6b7618cb35e427dd95d
-  APK: Echo-PronLab-1.2.0-lab1.apk
-  TAG: pronlab-1.2.0-lab1
+  LAB_SOURCE: 4a2b041bebaa8aef7190192026f0740eb4961d58
+  APK: Echo-PronLab-1.2.0-lab2.apk
+  TAG: pronlab-1.2.0-lab2
 
 jobs:
   build:
@@ -51,11 +51,12 @@ jobs:
       - name: Assemble isolated ARM64 application
         env:
           ECHO_PLATFORM_RECEIVERS: 'true'
-          APP_VERSION_CODE: '1'
-          APP_VERSION_NAME: 1.2.0-lab1
+          APP_VERSION_CODE: '2'
+          APP_VERSION_NAME: 1.2.0-lab2
         run: |
           set -euo pipefail
           cd android
+          bash gradlew -p recording-tests test --no-daemon
           bash gradlew :app:assembleRelease --no-daemon
       - name: Verify package and sign with a disposable lab-only certificate
         run: |
@@ -64,7 +65,7 @@ jobs:
           export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
           src=android/app/build/outputs/apk/release/app-release-unsigned.apk
           aapt dump badging "$src" > identity
-          grep -F "package: name='com.hz.echo.pronlab' versionCode='1' versionName='1.2.0-lab1'" identity
+          grep -F "package: name='com.hz.echo.pronlab2' versionCode='2' versionName='1.2.0-lab2'" identity
           grep -Fx "sdkVersion:'33'" identity
           grep -Fx "native-code: 'arm64-v8a'" identity
           aapt dump permissions "$src" > permissions
@@ -101,8 +102,8 @@ jobs:
         with:
           name: lab-signed
           path: |
-            Echo-PronLab-1.2.0-lab1.apk
-            Echo-PronLab-1.2.0-lab1.apk.sha256
+            Echo-PronLab-1.2.0-lab2.apk
+            Echo-PronLab-1.2.0-lab2.apk.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 3
@@ -123,7 +124,7 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum -c "$APK.sha256"
-          gh release create "$TAG" "$APK" "$APK.sha256" -R "$GITHUB_REPOSITORY" --target "$LAB_SOURCE" --prerelease --latest=false --title "Echo 发音实验版 1.2.0-lab1" --notes "Android 13 及以上，ARM64。手机点击 Echo-PronLab-1.2.0-lab1.apk 安装。独立测试包 com.hz.echo.pronlab，与正式版共存，学习记录互相独立。请保留正式版。实验版使用一次性测试签名，后续版本可能无法覆盖安装。使用内置离线引擎手动跟读，查看发音、流利度、韵律及逐词回听。"
+          gh release create "$TAG" "$APK" "$APK.sha256" -R "$GITHUB_REPOSITORY" --target "$LAB_SOURCE" --prerelease --latest=false --title "Echo 发音实验版 1.2.0-lab2" --notes "Android 13 及以上，ARM64。手机点击 Echo-PronLab-1.2.0-lab2.apk 安装。独立测试包 com.hz.echo.pronlab2，可与正式版和第一版共存，学习记录独立，请保留原应用。使用一次性实验签名。单句跟读缩短停录等待，自动跟读暂停或结束时显示发音反馈。等反馈出现后再读同一句，可查看准确度、流利度和韵律的变化。慢读时如有截断，可在设置里关闭单句快速停录。"
           mkdir downloaded
           ( cd downloaded
             curl -fsSL --retry 5 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$APK" -o "$APK"
