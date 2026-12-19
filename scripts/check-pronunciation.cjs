@@ -82,6 +82,13 @@ const { strict: assert } = require("node:assert");
       const diff = Number(current[i]) - Number(v);
       return "上次 " + v + " · " + (diff === 0 ? "持平" : diff > 0 ? "+" + diff : diff);
     }));
+    const jump = page.locator(".pron-jump");
+    const box = await jump.boundingBox();
+    assert.ok(box && box.y >= 0 && box.y + box.height <= page.viewportSize().height);
+    assert.deepEqual(await jump.locator("b").allInnerTexts(), current);
+    await jump.click();
+    await page.waitForFunction(() => document.querySelector(".pron-scores").getBoundingClientRect().bottom <
+      document.querySelector(".dock").getBoundingClientRect().top);
     if (process.env.ECHO_SCREENSHOT) await page.screenshot({ path: process.env.ECHO_SCREENSHOT });
     await page.click(".undo-score");
     await page.waitForSelector(".pron-panel", {state:"detached"});

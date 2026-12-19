@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { assessmentPcm, replayWord } from "./lib/speech";
 import { pointsDelta, type Assessment, type PronunciationSession } from "./lib/pronunciation";
 import { Icon } from "./Icon";
@@ -10,9 +11,13 @@ const messages = {
   error: "本次发音分析未完成，内容评分已保留。",
 };
 
-export default function Pronunciation({ sentence, take, session, checkContent }: {
+const dimensions = [["准确度", "accuracy"], ["流利度", "fluency"], ["韵律", "prosodic"]] as const;
+
+export default function Pronunciation({ sentence, take, session, checkContent, slot }: {
+  slot: HTMLDivElement | null;
   sentence: string; take: string; session: PronunciationSession; checkContent: boolean;
 }) {
+  const panel = useRef<HTMLElement>(null);
   const [result, setResult] = useState<Assessment>({ status: "loading" });
   const [previous, setPrevious] = useState<ReturnType<PronunciationSession["compare"]>>();
   const [elapsed, setElapsed] = useState(0);
@@ -41,10 +46,20 @@ export default function Pronunciation({ sentence, take, session, checkContent }:
   const word = words[choice];
   const review = words.filter(w => w.review).length;
   return (
-    <section className="pron-panel" aria-label="离线发音分析">
+    <section ref={panel} className="pron-panel" aria-label="离线发音分析">
+      {slot && createPortal(
+        <button className="pron-jump" onClick={() => panel.current?.scrollIntoView({ block: "start" })}>
+          {dimensions.map(([label, key]) => (
+            <span key={key}>{label} <b>{Math.round(result[key] * 100)}</b>
+              {previous && <small> {pointsDelta(result[key], previous[key])}</small>}
+            </span>
+          ))}
+          <span>详情 ›</span>
+        </button>, slot)}
+
       <header><strong>发音反馈</strong><small>本机 {(elapsed / 1000).toFixed(2)} 秒 · 仅供参考</small></header>
       <div className="pron-scores">
-        {([["准确度", "accuracy"], ["流利度", "fluency"], ["韵律", "prosodic"]] as const).map(([label, key]) =>
+        {dimensions.map(([label, key]) =>
           <div key={key}><span>{label}</span><b>{Math.round(result[key] * 100)}</b>
             {previous && <small className="pron-delta">上次 {Math.round(previous[key] * 100)} · {pointsDelta(result[key], previous[key])}</small>}
           </div>)}

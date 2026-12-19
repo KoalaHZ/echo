@@ -70,6 +70,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   const [recorded, setTake] = useState<{ sentence: string; id: string }>();
   // Navigation renders the new prompt before the reset effect clears the old result.
   const take = recorded?.sentence === sentence ? recorded.id : undefined;
+  const [scoreSlot, setScoreSlot] = useState<HTMLDivElement | null>(null);
   const [session] = useState(() => new PronunciationSession());
   useEffect(() => () => session.dispose(), [session]);
   const [sheet, setSheet] = useState<{ text: string; heard?: string } | null>(null);
@@ -607,7 +608,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
           </div>
         )}
         {phase === "result" && score && take && hasRecording && run !== "auto" && !readAll && (
-          <Pronunciation key={take} take={take} sentence={sentence} session={session} checkContent={score.checks.length > 0} />
+          <Pronunciation slot={scoreSlot} key={take} take={take} sentence={sentence} session={session} checkContent={score.checks.length > 0} />
         )}
         {(phase === "listening" || phase === "processing") && (
           <p className="partial">{phase === "processing" ? "正在识别…" : partial || "请开始说…"}</p>
@@ -636,6 +637,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         </form>
       ) : null}
       <div className="dock">
+        <div ref={setScoreSlot} />
         <div className="mic-row">
           <button className="round" onClick={() => goTo(pos - 1)} disabled={pos === 0} aria-label="上一句">
             <Icon name="prev" />
