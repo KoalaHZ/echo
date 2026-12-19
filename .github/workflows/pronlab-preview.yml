@@ -7,7 +7,7 @@ permissions:
   contents: read
 concurrency: echo-pronlab-preview
 env:
-  LAB_SOURCE: 4a2b041bebaa8aef7190192026f0740eb4961d58
+  LAB_SOURCE: ${{ github.sha }}
   APK: Echo-PronLab-1.2.0-lab2.apk
   TAG: pronlab-1.2.0-lab2
 
@@ -124,7 +124,7 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum -c "$APK.sha256"
-          gh release create "$TAG" "$APK" "$APK.sha256" -R "$GITHUB_REPOSITORY" --target "$LAB_SOURCE" --prerelease --latest=false --title "Echo 发音实验版 1.2.0-lab2" --notes "Android 13 及以上，ARM64。手机点击 Echo-PronLab-1.2.0-lab2.apk 安装。独立测试包 com.hz.echo.pronlab2，可与正式版和第一版共存，学习记录独立，请保留原应用。使用一次性实验签名。单句跟读缩短停录等待，自动跟读暂停或结束时显示发音反馈。等反馈出现后再读同一句，可查看准确度、流利度和韵律的变化。慢读时如有截断，可在设置里关闭单句快速停录。"
+          gh release create "$TAG" "$APK" "$APK.sha256" -R "$GITHUB_REPOSITORY" --target "$LAB_SOURCE" --prerelease --latest=false --title "Echo 发音实验版 1.2.0-lab2" --notes "Android 13 及以上，ARM64。手机点击 Echo-PronLab-1.2.0-lab2.apk 安装。独立测试包 com.hz.echo.pronlab2，可与正式版和第一版共存，学习记录独立，请保留原应用。使用一次性实验签名。单句跟读缩短停录等待，自动跟读暂停或结束时显示发音反馈。等反馈出现后再读同一句，在麦克风上方查看准确度、流利度和韵律的变化。点详情逐词回听。慢读时如有截断，可在设置里关闭单句快速停录。"
           mkdir downloaded
           ( cd downloaded
             curl -fsSL --retry 5 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$APK" -o "$APK"
