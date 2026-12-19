@@ -100,7 +100,7 @@ export function tokenize(word: string): string[] {
   let w = word.toLowerCase().replace(/[’‘`]/g, "'");
   w = w.replace(/%/g, " percent ").replace(/&/g, " and ");
   // "$5" is said "five dollars"; "$1.2m" / "$1.2 million" is said "one point two million dollars".
-  w = w.replace(/(?:s|us)?\$(\d[\d,]*(?:\.\d+)?)(k|m|bn)?\b/g, (_, n: string, scale?: string) => {
+  w = w.replace(/(?:\b(?:s|us))?\$(\d[\d,]*(?:\.\d+)?)(k|m|bn)?\b/g, (_, n: string, scale?: string) => {
     const s = scale === "k" ? " thousand" : scale === "m" ? " million" : scale === "bn" ? " billion" : "";
     return ` ${n}${s} dollars `;
   });
@@ -146,7 +146,11 @@ export function tokens(s: string): string[] {
 
 /** Text as it should be read aloud: "$1.2 million" is said "1.2 million dollars". */
 export function speakable(text: string): string {
-  return text.replace(/(?:S|US)?\$(\d[\d,]*(?:\.\d+)?)(\s*(?:k|m|bn|thousand|million|billion)\b)?/gi, (_, n: string, scale = "") => {
+  // Some ASR transcripts attach prices to the preceding verb, e.g. "was$5".
+  const spaced = text.replace(/[a-z](?=\$\d)/gi, (letter, offset) =>
+    /\b(?:us|s)$/i.test(text.slice(0, offset + 1)) ? letter : letter + " "
+  );
+  return spaced.replace(/(?:\b(?:S|US))?\$(\d[\d,]*(?:\.\d+)?)(\s*(?:k|m|bn|thousand|million|billion)\b)?/gi, (_, n: string, scale = "") => {
     const s = scale.trim().toLowerCase();
     const word = s === "k" ? "thousand" : s === "m" ? "million" : s === "bn" ? "billion" : s;
     return `${n}${word ? " " + word : ""} dollars`;

@@ -219,6 +219,38 @@ public class OfflineSpeech {
         });
     }
 
+    // Bind assessment and word playback to the exact completed built-in take.
+    private volatile long takeId = -1;
+    public String takeId() { return Long.toString(takeId); }
+
+    private float[] take(String id) {
+        float[] rec = lastRecording;
+        if (!takeId().equals(id) || takeId != session.get() || rec == null || rec.length == 0) return null;
+        return rec;
+    }
+
+    // Short, in-memory mono 16 kHz PCM only. No path or saved-recording access.
+    public String assessmentPcm(String id) {
+        float[] rec = take(id);
+        if (rec == null || rec.length > 21 * MIC_RATE) return null;
+        java.nio.ByteBuffer buf = java.nio.ByteBuffer.allocate(rec.length * 2)
+            .order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        for (float sample : rec) buf.putShort((short)Math.round(Math.max(-1f, Math.min(1f, sample)) * 32767f));
+        return android.util.Base64.encodeToString(buf.array(), android.util.Base64.NO_WRAP);
+    }
+
+    public void playWord(String id, int startMs, int endMs, Result<Void> done) {
+        float[] rec = take(id);
+        if (rec == null || startMs < 0 || endMs <= startMs || endMs > 21000 || startMs * 16 >= rec.length) {
+            done.fail("请重新跟读后回听");
+            return;
+        }
+        int from = Math.max(0, startMs - 65) * 16;
+        int to = Math.min(rec.length, (endMs + 85) * 16);
+        stopPlayback();
+        play(Arrays.copyOfRange(rec, from, to), MIC_RATE, done);
+    }
+
     /** Play back what the user said last time. */
     public void playRecording(Result<Void> done) {
         float[] rec = lastRecording;
@@ -437,6 +469,7 @@ public class OfflineSpeech {
                 int end = Math.max(speechStart + 1, n - Math.max(0, quiet - 4) * frame);
                 float[] speech = Arrays.copyOfRange(all, speechStart, end);
                 lastRecording = speech;
+                takeId = id;
                 final float[] padded = new float[speech.length + MIC_RATE * 6 / 10];
                 System.arraycopy(speech, 0, padded, MIC_RATE / 10, speech.length);
                 worker.execute(() -> {

@@ -30,6 +30,8 @@ import { annotate } from "../lib/prosody";
 import { wordKey as keyOf } from "../lib/score";
 import { preloadDict } from "../lib/dict";
 import WordSheet from "../WordSheet";
+import Pronunciation from "../Pronunciation";
+import { PronunciationSession } from "../lib/pronunciation";
 import ReadAll from "../ReadAll";
 import { onBack, pending } from "../lib/back";
 import { openBank } from "../lib/bankActions";
@@ -65,6 +67,9 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   const [playing, setPlaying] = useState<Speed | null>(null);
   const [notice, setNotice] = useState("");
   const [hasRecording, setHasRecording] = useState(false);
+  const [take, setTake] = useState<string>();
+  const [session] = useState(() => new PronunciationSession());
+  useEffect(() => () => session.dispose(), [session]);
   const [sheet, setSheet] = useState<{ text: string; heard?: string } | null>(null);
   const [replaying, setReplaying] = useState<"me" | null>(null);
   /** Auto shadowing (play → record → next) or whole-text playback, while running. */
@@ -111,6 +116,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
     before.current = null;
     reveal(false);
     setHasRecording(false);
+    setTake(undefined);
     setSheet(null);
     setPhase("idle");
     setScore(null);
@@ -232,6 +238,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
 
   /** Record one attempt and score it. Resolves with null when cancelled or failed. */
   async function record(): Promise<Score | null> {
+    setTake(undefined);
     const current = ++recordingId.current;
     await stopSpeaking();
     if (current !== recordingId.current) return null;
@@ -256,6 +263,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       if (!hasSpeech(heard)) throw Error("没听清，请重新跟读。本次不计分。");
       const s = finish(heard);
       setHasRecording(lastRoute?.route === "builtin");
+      if (settings.pronunciation !== false && !autoOn.current && lastRoute?.route === "builtin") setTake(lastRoute.takeId);
       if (lastRoute && lastRoute.lang !== settings.accent)
         setNotice(`这台手机不能用${settings.accent === "en-GB" ? "英音" : "美音"}识别，已自动改用美音识别。`);
       return s;
@@ -576,6 +584,9 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
               <button className="undo-score" onClick={ignoreResult}>识别有误，撤销本次</button>
             </div>
           </div>
+        )}
+        {phase === "result" && score && take && hasRecording && !readAll && (
+          <Pronunciation key={take} take={take} sentence={sentence} session={session} checkContent={score.checks.length > 0} />
         )}
         {(phase === "listening" || phase === "processing") && (
           <p className="partial">{partial || (phase === "processing" ? "正在识别…" : "请开始说…")}</p>

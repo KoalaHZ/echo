@@ -118,6 +118,12 @@ export default function SettingsScreen({ store }: { store: Store }) {
       </section>
 
       <section className="group">
+        {isNative && <Toggle
+          label="离线发音反馈"
+          hint="使用内置引擎手动跟读课文或句库后，显示发音、流利度和韵律。可点词回听，仅供参考。"
+          on={s.pronunciation !== false}
+          set={(v) => set("pronunciation", v)}
+        />}
         <Toggle label="切换句子时自动朗读" on={s.autoPlay} set={(v) => set("autoPlay", v)} />
         <Toggle label="显示中文翻译" hint="内置文本和句库都带翻译" on={s.showZh} set={(v) => set("showZh", v)} />
         <Toggle

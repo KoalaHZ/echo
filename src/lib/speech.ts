@@ -49,6 +49,7 @@ interface EchoSpeechPlugin {
     route: string;
     lang: string;
     duration?: number;
+    takeId?: string;
   }>;
   saveRecording(o: { name: string }): Promise<void>;
   playSaved(o: { name: string }): Promise<void>;
@@ -59,6 +60,8 @@ interface EchoSpeechPlugin {
   speak(o: { text: string; lang: string; rate: number; engine?: Engine }): Promise<{ engine: string; lang: string }>;
   prefetch(o: { text: string; lang: string; rate: number; engine?: Engine }): Promise<void>;
   playRecording(): Promise<void>;
+  assessmentPcm(o: { takeId: string }): Promise<{ pcm: string }>;
+  playWord(o: { takeId: string; startMs: number; endMs: number }): Promise<void>;
   stopSpeaking(): Promise<void>;
   openTtsSettings(): Promise<void>;
   diagnose(): Promise<Diagnosis>;
@@ -120,7 +123,7 @@ export class ListenError extends Error {
 
 let webActive: WebRecognition | null = null;
 /** Which recognition route and accent actually worked last time (for the UI to explain fallbacks). */
-export let lastRoute: { route: string; lang: string; duration?: number } | null = null;
+export let lastRoute: { route: string; lang: string; duration?: number; takeId?: string } | null = null;
 
 /** Listen once and return the best transcript ("" if nothing was heard). */
 export async function listen(
@@ -138,7 +141,7 @@ export async function listen(
     ]);
     try {
       const r = await EchoSpeech.listen({ lang, preferOffline, prompt, engine, maxSeconds });
-      lastRoute = { route: r.route, lang: r.lang, duration: r.duration };
+      lastRoute = { route: r.route, lang: r.lang, duration: r.duration, takeId: r.takeId };
       return r.matches[0] ?? "";
     } catch (e) {
       const err = e as { message?: string; code?: string };
@@ -287,4 +290,13 @@ export async function forgetRecording(): Promise<void> {
 
 export async function deleteSaved(name: string): Promise<void> {
   if (isNative) await EchoSpeech.deleteSaved({ name });
+}
+
+export async function assessmentPcm(takeId: string) {
+  return (await EchoSpeech.assessmentPcm({ takeId })).pcm;
+}
+
+export async function replayWord(takeId: string, start: number, end: number) {
+  await stopSpeaking();
+  await EchoSpeech.playWord({ takeId, startMs: Math.round(1000 * start), endMs: Math.round(1000 * end) });
 }

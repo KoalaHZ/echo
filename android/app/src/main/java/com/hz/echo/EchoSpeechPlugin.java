@@ -251,6 +251,25 @@ public class EchoSpeechPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void assessmentPcm(PluginCall call) {
+        String pcm = offline == null ? null : offline.assessmentPcm(call.getString("takeId", ""));
+        if (pcm == null) { call.reject("录音已失效", "NO_RECORDING"); return; }
+        JSObject r = new JSObject();
+        r.put("pcm", pcm);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void playWord(PluginCall call) {
+        if (offline == null) { call.reject("没有录音", "NO_RECORDING"); return; }
+        offline.playWord(call.getString("takeId", ""), call.getInt("startMs", -1), call.getInt("endMs", -1),
+            new OfflineSpeech.Result<Void>() {
+                @Override public void ok(Void v) { call.resolve(); }
+                @Override public void fail(String message) { call.reject(message, "NO_RECORDING"); }
+            });
+    }
+
+    @PluginMethod
     public void playRecording(PluginCall call) {
         if (offline == null) {
             call.reject("没有录音", "NO_RECORDING");
@@ -425,6 +444,7 @@ public class EchoSpeechPlugin extends Plugin {
                     r.put("lang", lang);
                     r.put("recording", true);
                     r.put("duration", offline.lastDuration());
+                    r.put("takeId", offline.takeId());
                     call.resolve(r);
                 }
 

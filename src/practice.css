@@ -103,3 +103,27 @@
 .vocab-recent { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .vocab-recent small { flex: none; }
 .vocab-hints p { color: var(--accent); margin: 5px 0; }
+
+/* Supplemental feedback for manual, offline sentence practice. */
+.pron-panel, .pron-status {
+  background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+  margin: 10px 0; padding: 15px; text-align: left; font-size: 14px;
+}
+.pron-status { color: var(--muted); }
+.pron-status button { color: var(--accent); font-weight: 650; padding: 8px 12px; }
+.pron-panel header, .pron-detail { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pron-panel header { justify-content: space-between; font-size: 16px; }
+.pron-panel small { color: var(--muted); font-size: 12px; }
+.pron-scores { display: grid; grid-template-columns: repeat(3,1fr); margin: 14px 0; text-align: center; }
+.pron-scores div + div { border-left: 1px solid var(--line); }
+.pron-scores span { color: var(--muted); font-size: 13px; }
+.pron-scores b { display: block; color: var(--accent); font-size: 24px; font-variant-numeric: tabular-nums; }
+.pron-panel p { margin: 8px 0; font-size: 13px; color: var(--muted); }
+.pron-panel .pron-warn { color: var(--miss); }
+.pron-words { display: flex; flex-wrap: wrap; gap: 6px; }
+.pron-words button { min-height: 42px; min-width: 40px; border-radius: 10px; background: var(--bg);
+  font-size: 15px; padding: 6px 10px; overflow-wrap: anywhere; max-width: 100%; }
+.pron-words button.review { background: var(--close-soft); color: var(--close); }
+.pron-words button[aria-pressed=true] { box-shadow: inset 0 0 0 2px currentColor; }
+.pron-detail { color: var(--muted); padding-top: 12px; overflow-wrap: anywhere; }
+.pron-detail strong { color: var(--ink); }

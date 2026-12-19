@@ -15,3 +15,5 @@ voice-cache/
 keystore.properties
 signing.properties
 *.idsig
+public/pronunciation/
+__pycache__/

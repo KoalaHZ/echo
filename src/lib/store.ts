@@ -21,6 +21,7 @@ export interface Settings {
   marks: boolean;
   /** Built-in sentences use the pre-recorded natural voices (Kokoro) when available. */
   modelVoice: boolean;
+  pronunciation?: boolean;
 }
 
 export interface PracticeText {
@@ -135,6 +136,7 @@ export const DEFAULT_SETTINGS: Settings = {
   engine: "builtin",
   marks: true,
   modelVoice: true,
+  pronunciation: true,
 };
 
 /** Every built-in text: the content tracks first, then the original small samples. */

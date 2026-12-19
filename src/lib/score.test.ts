@@ -69,3 +69,13 @@ test("money is read in spoken order", () => {
   assert.equal(speakable("about $300,000 a year"), "about 300,000 dollars a year");
   assert.equal(speakable("S$2m budget"), "2 million dollars budget");
 });
+
+test("a currency prefix must not consume the last letter of was or plus", () => {
+  const target = "Net profit was five million dollars.";
+  for (const value of ["was$5 million", "was $5 million", "was S$5m", "was US$5m"]) {
+    assert.equal(scoreAttempt(target, "Net profit " + value).grade, "5", value);
+    assert.equal(speakable(value), "was 5 million dollars");
+  }
+  assert.equal(scoreAttempt(target, "Net profit was$5 billion").passed, false);
+  assert.deepEqual(tokens("plus$5"), tokens("plus five dollars"));
+});
