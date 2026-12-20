@@ -1,0 +1,114 @@
+name: Echo 1.2.0 unsigned candidate
+on:
+  push:
+    branches: [codex/echo-1-2-0]
+    paths: ['.github/workflows/echo-1-2-0.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'KoalaHZ/echo' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run tests and verify all offline resources against the tested preview
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          npm ci --ignore-scripts --no-audit
+          npm test
+          node --import tsx scripts/list_sentences.ts > /tmp/lines.json
+          node --import tsx scripts/pronunciation-targets.ts > /tmp/targets.json
+          curl -fsSL --retry 4 --retry-all-errors https://github.com/KoalaHZ/echo/releases/download/pronlab-1.2.0-lab5/Echo-PronLab-1.2.0-lab5.apk -o /tmp/preview.apk
+          echo 'f45cf9396d728775dce8318aed7751eb326f65f5eb670f6f78df3b3923d8bfac  /tmp/preview.apk' | sha256sum -c -
+          python3 - <<'PY'
+          import json, pathlib, shutil, zipfile
+          P = pathlib.Path
+          with zipfile.ZipFile('/tmp/preview.apk') as z:
+              for name in z.namelist():
+                  if name.endswith('/'): continue
+                  if name.startswith('assets/models/'):
+                      dest = P('android/app/src/main')/name
+                  elif name.startswith(('assets/public/voice/', 'assets/public/pronunciation/')):
+                      dest = P(name.removeprefix('assets/'))
+                  else: continue
+                  assert '..' not in dest.parts and not dest.is_absolute()
+                  dest.parent.mkdir(exist_ok=True,parents=True)
+                  with z.open(name) as f, dest.open('wb') as dst: shutil.copyfileobj(f, dst)
+          words = {w for p in P('public/pronunciation/targets').glob('*.json') for w in json.loads(p.read_text())}
+          assert len(words) == 16649 and words == {t for t,_ in json.load(open('/tmp/targets.json'))}
+          assert len(json.load(open('/tmp/lines.json'))) == 2014
+          PY
+          test "$(python3 scripts/render_voices.py --missing /tmp/lines.json public/voice)" = 0
+          npm run build
+          npx --no-install cap sync android
+          bash scripts/fetch_models.sh
+      - name: Assemble production ARM64 application
+        env:
+          ECHO_PLATFORM_RECEIVERS: 'true'
+          APP_VERSION_CODE: '32'
+          APP_VERSION_NAME: 1.2.0
+        run: |
+          set -euo pipefail
+          cd android
+          # Scope the Central mirror to this disposable checkout, including repositories
+          # declared by the root build on behalf of its subprojects.
+          python3 - <<'PY'
+          from pathlib import Path
+          for root in (Path('.'),Path('../node_modules/@capacitor')):
+              for script in root.rglob('build.gradle'):
+                  original = script.read_text()
+                  if 'mavenCentral()' in original:
+                      script.write_text(original.replace('mavenCentral()', "maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }"))
+          PY
+          bash gradlew -p recording-tests test --no-daemon
+          bash gradlew :app:assembleRelease --no-daemon
+      - name: Validate production identity, model files and native libraries
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          src=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          aapt dump badging "$src" > identity
+          grep -F "package: name='com.hz.echo' versionCode='32' versionName='1.2.0'" identity
+          grep -Fx "sdkVersion:'33'" identity
+          grep -Fx "native-code: 'arm64-v8a'" identity
+          aapt dump permissions "$src" > permissions
+          ! grep -q DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION permissions || exit 1
+          grep -F "name='android.permission.RECORD_AUDIO'" permissions
+          python3 - "$src" <<'PY'
+          import json, sys, zipfile, pathlib
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names = z.namelist()
+              with zipfile.ZipFile('/tmp/preview.apk') as preview:
+                  for name in preview.namelist():
+                      if name.startswith(('assets/models/','lib/')) and not name.endswith('/'):
+                          assert z.getinfo(name).CRC == preview.getinfo(name).CRC, name
+              assert len(names) == len(set(names))
+              assert not any(n.endswith(('.p12','.jks','.keystore','.pem','.pk8')) for n in names)
+              assert sum(n.endswith('.ogg') for n in names) == 4028
+              assert z.getinfo('assets/models/asr/encoder.int8.onnx').file_size > 600000000
+              for p in pathlib.Path('dist').rglob('*'):
+                  if p.is_file():
+                      assert z.read('assets/public/' + str(p.relative_to('dist'))) == p.read_bytes()
+              assert sum(len(json.loads(z.read(n))) for n in names if n.startswith('assets/public/pronunciation/targets/') and n.endswith('.json')) == 16649
+          PY
+          zipalign -c -P 16 4 "$src"
+          sha256sum "$src"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: echo-production-1.2.0-unsigned
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5
