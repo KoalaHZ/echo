@@ -1,3 +1,5 @@
+import { afterAttempt, lineCounts, courseCounts, savePhrase, updateWeak } from "../lib/drills";
+import { executiveTones, executiveTips } from "../content/executive";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { recordCourse, regularCourse, toggleCourse } from "../lib/courseFinder";
 import { toneNames, toneTips } from "../content/tone";
@@ -90,6 +92,33 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   /** Set when the next sentence change comes from a run, so autoplay must stay quiet. */
   const quietNav = useRef(false);
   const autoOn = useRef(false);
+  const lineCount = settings.lineRepeats ?? 1;
+  const courseCount = settings.courseRepeats ?? 1;
+  const lap = useRef(1);
+  const [attempt, setAttempt] = useState(1);
+  const [configure, setConfigure] = useState(false);
+  const pinned = data.phrases?.find(p => p.en === sentence);
+  const faded = run === "auto" && settings.fadePrompt && lineCount >= 3 && !score && !recall;
+
+  useEffect(() => {
+    if (configure) document.querySelector(".drill-config")?.scrollIntoView({block:"start"});
+  }, [configure, lineCount]);
+  useEffect(() => configure ? onBack(() => setConfigure(false)) : undefined, [configure]);
+  useEffect(() => {
+    if (run !== "auto") return;
+    const stop = () => {
+      if (!document.hidden || !autoOn.current) return;
+      stopRun();
+      recordingId.current++;
+      void stopSpeaking();
+      void cancelListening();
+      setPlaying(null);
+      setPhase("idle");
+      setNotice("已暂停自动跟读。");
+    };
+    document.addEventListener("visibilitychange", stop);
+    return () => document.removeEventListener("visibilitychange", stop);
+  }, [run]);
 
   useEffect(() => preloadDict(), []);
   // Opened from "weekly recording" on the texts screen: go straight to whole-text reading.
@@ -120,6 +149,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   // New sentence: clear the last result; read it aloud, or carry on with auto shadowing.
   useEffect(() => {
     before.current = null;
+    setConfigure(false);
     setFinishedAuto(false);
     reveal(false);
     setHasRecording(false);
@@ -192,7 +222,8 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   function goTo(i: number, quiet = false) {
     if (!text || i < 0 || i >= sentences.length) return;
     recordingId.current++;
-    if (!quiet) stopRun();
+    if (!quiet) { stopRun(); quietNav.current = false; }
+    if (autoOn.current) document.querySelector("main.screen")?.scrollTo(0,0);
     stopSpeaking();
     cancelListening();
     if (quiet && i !== pos) quietNav.current = true;
@@ -230,6 +261,8 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       let next: Data = {
         ...d,
         words: wordsMap,
+        weakLines: textId === WORDS_TEXT_ID ? d.weakLines :
+          updateWeak(d.weakLines, it, s.passed, !!s.checks.length),
         recentCourses: regularCourse(text) ? recordCourse(d.recentCourses, textId) : d.recentCourses,
         days: { ...d.days, [day]: { attempts: ds.attempts + 1, accuracySum: ds.accuracySum + s.accuracy } },
         texts: d.texts.map((t) => {
@@ -311,6 +344,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   }
 
   async function mic() {
+    setConfigure(false);
     if (phase === "listening") {
       setPhase("processing");
       await stopListening();
@@ -325,61 +359,70 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
     await record();
   }
 
-  /** Auto shadowing for the current sentence: listen, repeat, score; move on at 4 or after 3 tries. */
+  /** Score every recording, never advance a blocked critical fact, and keep the fast path offline. */
   async function autoCycle(id: number) {
     let tries = 0;
     while (runId.current === id) {
+      setAttempt(tries + 1);
+      reveal(false);
+      setScore(null);
+      setPhase("idle");
+      setNotice("");
       setPlaying("normal");
       await say(sentence, settings.rate);
-      setPlaying(null);
       if (runId.current !== id) return;
+      setPlaying(null);
       await sleep(250);
       if (runId.current !== id) return;
       const s = await record();
       if (runId.current !== id) return;
-      if (!s) {
-        stopRun();
-        return;
-      }
-      tries++;
-      if (!s.passed && tries >= 3 && s.checks.length) {
+      if (!s) { stopRun(); return; }
+      const action = afterAttempt(lineCount, ++tries, s.passed, !!s.checks.length);
+      if (action === "check") {
         stopRun();
         setFinishedAuto(isLast);
         setNotice("关键内容需要核对。可以回听、重试，或手动跳过。");
         return;
       }
-      if (s.passed || tries >= 3) {
-        if (isLast) {
-          stopRun();
-          setFinishedAuto(true);
-          setNotice(s.passed ? "本轮练习已结束，可回听核对。" : "已尝试三次，本句仍需复练。");
-          return;
-        }
-        await sleep(s.passed ? 600 : 1600);
-        if (runId.current !== id) return;
-        goTo(pos + 1, true);
+      if (action === "retry") { await sleep(s.passed ? 600 : 900); continue; }
+      if (isLast && courseCount !== 0 && lap.current >= courseCount) {
+        stopRun();
+        setFinishedAuto(true);
+        setNotice(s.passed ? "本轮练习已结束，可回听核对。" : "本轮结束，本句仍需复练。");
         return;
       }
-      await sleep(900);
+      await sleep(s.passed ? 600 : 1600);
+      if (runId.current !== id) return;
+      if (isLast) {
+        lap.current++;
+        if (pos === 0) { tries = 0; continue; }
+      }
+      goTo(isLast ? 0 : pos + 1, true);
+      return;
     }
   }
 
-  function repeatAuto() {
-    if (autoOn.current || !finishedAuto || run || phase !== "result") return;
+  function startAuto(fromTop: boolean) {
+    if (autoOn.current || mode === "typed") return;
+    stopRun();
+    setConfigure(false);
     setNotice("");
     setScore(null);
+    setTake(undefined);
+    setPhase("idle");
     setFinishedAuto(false);
     before.current = null;
-    document.querySelector("main.screen")?.scrollTo(0, 0);
-    // A one-sentence course has no navigation effect to start the next run.
-    if (pos === 0) {
-      toggleAuto();
-      return;
-    }
-    stopRun();
+    lap.current = 1;
+    setAttempt(1);
+    document.querySelector("main.screen")?.scrollTo(0,0);
     autoOn.current = true;
     setRun("auto");
-    goTo(0, true);
+    if (fromTop && pos !== 0) goTo(0, true);
+    else void autoCycle(++runId.current);
+  }
+
+  function repeatAuto() {
+    if (finishedAuto && !run && phase === "result") startAuto(true);
   }
 
   function toggleAuto() {
@@ -396,21 +439,16 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       cancelListening();
       return;
     }
-    stopRun();
     if (mode === "typed") {
       setNotice("电脑预览不能自动跟读，请在手机上用。");
       return;
     }
-    setPhase("idle");
-    setTake(undefined);
-    setFinishedAuto(false);
-    autoOn.current = true;
-    setRun("auto");
-    autoCycle(++runId.current);
+    startAuto(courseCount !== 1);
   }
 
   /** Play the whole text from the current sentence, then come back to where it started. */
   async function playAll() {
+    setConfigure(false);
     if (run === "all") {
       stopRun();
       stopSpeaking();
@@ -449,7 +487,10 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       </div>
     );
 
-  const toneDrill = text.builtin && text.id.startsWith("workshop-") && text.id.endsWith("-tone");
+  const executive = text.builtin && text.id.startsWith("exec-");
+  const labels = executive ? executiveTones : toneNames;
+  const tips = executive ? executiveTips : toneTips;
+  const toneDrill = executive || text.builtin && text.id.startsWith("workshop-") && text.id.endsWith("-tone");
   const canPause = run === "auto" && phase === "result" && !!take;
   const tokens = words(sentence);
   const display = score?.words ?? tokens.map((t) => ({ text: t, status: "plain" as const, heard: undefined }));
@@ -502,11 +543,11 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       )}
       {toneDrill && phase !== "listening" && <>
         <div className="modes tone-switch" role="group" aria-label="切换表达语气">
-          {toneNames.map((label, i) => <button key={label} aria-pressed={pos % 3 === i}
+          {labels.map((label, i) => <button key={label} aria-pressed={pos % labels.length === i}
             disabled={!!run || phase === "processing"}
-            onClick={() => { if (i !== pos % 3) goTo(pos - pos % 3 + i); }}>{label}</button>)}
+            onClick={() => { if (i !== pos % labels.length) goTo(pos - pos % labels.length + i); }}>{label}</button>)}
         </div>
-        <p className="tone-tip">{toneTips[pos % 3]}</p>
+        <p className="tone-tip">{tips[pos % labels.length]}</p>
       </>}
       <div className="progress">
         {sentences.map((_, i) => (
@@ -545,13 +586,13 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
                 <button
                   className={cls}
                   onClick={() => {
-                    if (phase === "listening") return;
+                    if (phase === "listening" || run) return;
                     setSheet({ text: w.text, heard: w.heard });
                     say(w.text.replace(/^[^\w']+|[^\w']+$/g, ""), Math.max(0.5, settings.rate * 0.8));
                   }}
                   title={w.heard ? `听成了：${w.heard}` : undefined}
                 >
-                  {w.text}
+                  {faded && attempt >= 3 && i % 2 === 1 ? "____" : w.text}
                   {w.heard && <small>{w.heard}</small>}
                 </button>
                 {m?.link && <i className="link">‿</i>}
@@ -560,7 +601,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
             );
           })}
         </p>
-        {settings.showZh && item?.zh && (
+        {settings.showZh && !(faded && attempt > 1) && item?.zh && (
           <p className="zh">
             {item.zh}
             {item.word && (
@@ -572,14 +613,19 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         )}
         </>}
         <div className="listen-row">
-          <button className={`btn ghost${playing === "normal" && !run ? " active" : ""}`} onClick={() => play("normal")}>
+          <button disabled={!!run} className={`btn ghost${playing === "normal" && !run ? " active" : ""}`} onClick={() => play("normal")}>
             <Icon name="play" size={18} /> 听原句
           </button>
-          <button className={`btn ghost${playing === "slow" ? " active" : ""}`} onClick={() => play("slow")}>
+          <button disabled={!!run} className={`btn ghost${playing === "slow" ? " active" : ""}`} onClick={() => play("slow")}>
             <Icon name="turtle" size={18} /> 慢速
           </button>
-          <button className={`btn ghost small${playing === "fast" ? " active" : ""}`} onClick={() => play("fast")} aria-label="稍快">
+          <button disabled={!!run} className={`btn ghost small${playing === "fast" ? " active" : ""}`} onClick={() => play("fast")} aria-label="稍快">
             <Icon name="fast" size={16} /> 稍快
+          </button>
+          <button className="phrase-pin" aria-label={pinned ? "取消收藏本句" : "收藏本句"}
+            aria-pressed={!!pinned} onClick={() => update(d=>pinned ?
+              {...d,phrases:d.phrases?.filter(p=>p.en!==sentence)} : savePhrase(d,item ?? {en:sentence}))}>
+            <Icon name={pinned ? "check" : "plus"} size={15} />{pinned ? "已收藏" : "收藏本句"}
           </button>
           {best && <span className={`best band-${best === "4-" ? 3 : best[0]}`}>最佳 {best}</span>}
         </div>
@@ -590,7 +636,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         <button className={`chip${run === "all" ? " on" : ""}`} onClick={playAll}>
           <Icon name={run === "all" ? "stop" : "headphones"} size={16} /> {run === "all" ? "停止" : "整篇连播"}
         </button>
-        <button disabled={phase === "processing" && run !== "auto"} className={`chip${run === "auto" ? " on" : ""}`} onClick={toggleAuto}>
+        <button disabled={(phase === "processing" || phase === "listening") && run !== "auto"} className={`chip${run === "auto" ? " on" : ""}`} onClick={toggleAuto}>
           <Icon name={run === "auto" ? "stop" : "auto"} size={16} /> {run === "auto" ? (canPause ? "暂停看发音" : "停止自动") : "自动跟读"}
         </button>
         {canReadAll && (
@@ -610,6 +656,31 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         )}
       </div>
 
+      {!run && phase !== "listening" && phase !== "processing" && mode !== "typed" && <>
+        <button className="drill-config" aria-expanded={configure} onClick={()=>setConfigure(!configure)}>
+          <Icon name="sliders" size={17} /> 跟读设置
+          <span>{lineCount === 1 ? "达标切句" : "每句 " + lineCount + " 遍"} · {courseCount ? "整课 " + courseCount + " 轮" : "无限循环"}</span>
+          <Icon name="next" size={16}/>
+        </button>
+        {configure && <section className="card drill-options">
+          <b>每句跟读</b>
+          <div className="modes" role="group" aria-label="每句跟读">
+            {lineCounts.map(n=><button key={n} aria-pressed={lineCount===n}
+              onClick={()=>update(d=>({...d,settings:{...d.settings,lineRepeats:n}}))}>{n===1 ? "达标" : n+" 遍"}</button>)}
+          </div>
+          <b>整课循环</b>
+          <div className="modes" role="group" aria-label="整课循环">
+            {courseCounts.map(n=><button key={n} aria-pressed={courseCount===n}
+              onClick={()=>update(d=>({...d,settings:{...d.settings,courseRepeats:n}}))}>{n ? n+" 轮" : "无限"}</button>)}
+          </div>
+          {lineCount >= 3 && !recall && <label><input type="checkbox" checked={!!settings.fadePrompt}
+            onChange={e=>{const fadePrompt=e.target.checked;update(d=>({...d,settings:{...d.settings,fadePrompt}}));}} />
+            逐步隐藏提示（第二遍隐藏中文，第三遍起遮词）</label>}
+          <p className="note">{lineCount===1 ? "达到 4 分或尝试 3 次切句。" : "每遍都播放和评分。"}关键内容反复出错会暂停。
+            {courseCount===1 ? "从当前句开始。" : "多轮从第一句开始，随时可以停止。"}</p>
+          <button className="btn primary wide" onClick={toggleAuto}>开始练习</button>
+        </section>}
+      </>}
       <section className="feedback">
         {phase === "result" && score && (
           <div className="result">
@@ -620,7 +691,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
             <div className="heard">
               {hasRecording && (
                 <div className="compare">
-                  <button className={`btn ghost${playing === "normal" ? " active" : ""}`} onClick={() => play("normal")}>
+                  <button disabled={!!run} className={`btn ghost${playing === "normal" ? " active" : ""}`} onClick={() => play("normal")}>
                     <Icon name="play" size={16} /> 原句
                   </button>
                   <button
@@ -663,7 +734,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
             {chunkSet.size ? (sounds ? "高亮的是本课要练的音。" : "高亮的是要整块记住的语块。") : ""}
           </p>
         )}
-        {run === "auto" && phase === "idle" && <p className="hint">自动跟读中：听一遍 → 跟读 → 4 分以上自动下一句。</p>}
+        {run === "auto" && phase === "idle" && <p className="hint">自动跟读中 · 听一遍，再跟读</p>}
       </section>
 
       {mode === "typed" ? (
@@ -678,8 +749,12 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
           <button className="btn primary">评分</button>
         </form>
       ) : null}
-      <div className="dock">
+      <div className={configure ? "dock configuring" : "dock"}>
         <div ref={setScoreSlot} />
+        {run === "auto" && <div className="drill-status">
+          <span>第 {lap.current}/{courseCount || "∞"} 轮 · 第 {pos+1}/{sentences.length} 句 · 第 {attempt} 遍</span>
+          <button onClick={toggleAuto}>结束循环</button>
+        </div>}
         {finishedAuto && !run && phase === "result" && isLast && !readAll &&
           <button className="btn primary repeat-auto" onClick={repeatAuto}>
             <Icon name="redo" size={20} /> 再来一遍 <span>从第 1 句自动跟读</span>

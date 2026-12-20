@@ -23,6 +23,9 @@ export interface Settings {
   modelVoice: boolean;
   pronunciation?: boolean;
   quickStop?: boolean;
+  lineRepeats?: number;
+  courseRepeats?: number;
+  fadePrompt?: boolean;
 }
 
 export interface PracticeText {
@@ -91,6 +94,8 @@ export interface SavedReading {
 
 export interface Data {
   savedCourses?: string[];
+  phrases?: import("./drills").Phrase[];
+  weakLines?: import("./drills").WeakLine[];
   recentCourses?: string[];
   vocabulary?: import("./vocabulary").Plan;
   version: 1;
@@ -223,6 +228,9 @@ function load(): Data {
     }
     if (Array.isArray(d.texts) && d.texts.length && !d.texts.some(t=>t.id===d.currentId)) d.currentId=d.texts[0].id;
     validateData(d);
+    d.weakLines ??= Object.values(d.mistakes).filter(m => m.step === 0)
+      .sort((a,b)=>b.misses-a.misses).slice(0,300)
+      .map(({en, zh, chunks, misses}) => ({en, zh, chunks, misses, streak:0, critical:false}));
     d.texts = refreshBuiltins(d.texts);
     if (!d.texts.some((t) => t.id === d.currentId)) d.currentId = d.texts[0]?.id ?? "";
     return d;
@@ -342,6 +350,6 @@ export function undoAttempt(d: Data, prior: Data): Data {
       words[key] = { ...(words[key] ?? { word: w.word, seen: 0, miss: 0, last: w.last }), star: w.star };
     }
   }
-  return { ...d, words, days: prior.days, mistakes: prior.mistakes, recentCourses: prior.recentCourses,
+  return { ...d, words, days: prior.days, mistakes: prior.mistakes, recentCourses: prior.recentCourses, weakLines:prior.weakLines,
     texts: d.texts.map(t => t.id === previous.id ? previous : t) };
 }

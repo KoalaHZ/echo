@@ -184,3 +184,53 @@
   .work-grid span, .course-find input, .course-tabs button { font-size: 14px; }
   .btn.repeat-auto { padding-inline: 8px; }
 }
+
+/* Compact controls for shadowing sessions. */
+.exec-link, .drill-config, .drill-status, .library-tabs button, .phrase-pin {
+  display:flex; align-items:center; gap:8px; color:var(--accent); font-weight:600;
+}
+.exec-link { text-align:left; width:100%; background:var(--accent-soft); padding:14px; border-radius:16px; gap:12px; }
+.exec-link span { flex:1; }
+.exec-link small { display:block; font-size:13px; font-weight:400; line-height:1.45; margin-top:4px; }
+.drill-config { width:100%; min-height:44px; font-size:14px; margin:4px 0; }
+.drill-config span { margin-left:auto; color:var(--muted); font-size:13px; font-weight:400; }
+.drill-config[aria-expanded=true] svg:last-child { transform:rotate(90deg); }
+.drill-options b { font-size:14px; }
+.drill-options .modes { margin:8px 0 12px; }
+.drill-options label { display:flex; align-items:center; gap:8px; line-height:1.45; font-size:14px; }
+.drill-options input[type=checkbox] { width:18px; height:18px; margin:0; accent-color:var(--accent); flex:none; }
+.drill-status { justify-content:space-between; border:1px solid var(--line); padding-left:10px;
+  background:var(--card); border-radius:14px; margin:4px 8px; font-size:13px; }
+.drill-status button { color:var(--miss); min-height:42px; padding:0 12px; font-size:14px; }
+.phrase-pin { font-size:13px; min-height:36px; gap:2px; padding:0 4px; }
+.phrase-pin[aria-pressed=true] { background:var(--accent-soft); border-radius:12px; }
+.practice .listen-row { gap:6px; }
+.practice .listen-row .btn { padding:0 9px; }
+.library-tabs { display:grid; grid-template-columns:1.15fr 1fr; gap:8px; }
+.library-tabs button { border:1px solid var(--line); padding:10px; min-height:50px; font-size:14px;
+  border-radius:14px; background:var(--card); }
+.library-tabs button b { margin-left:auto; font-variant-numeric:tabular-nums; }
+.library-tabs button[aria-pressed=true], .folder-list button[aria-pressed=true] { background:var(--accent-soft); color:var(--accent); border-color:var(--accent); }
+.library-panel { margin-top:10px; padding:14px; }
+.library-panel input { width:100%; min-width:0; font:inherit; font-size:15px; color:var(--ink); background:var(--bg);
+  border:1px solid var(--line); padding:12px; border-radius:12px; }
+.folder-list, .custom-folder, .phrase-actions { display:flex; gap:8px; margin:10px 0; }
+.folder-list { flex-wrap:wrap; }
+.folder-list button { border:1px solid var(--line); border-radius:12px; padding:6px 10px;
+  font-size:14px; min-height:38px; overflow-wrap:anywhere; }
+.phrase-line { border-top:1px solid var(--line); margin-top:12px; padding-top:12px; overflow-wrap:anywhere; }
+.phrase-line > button { text-align:left; display:block; width:100%; line-height:1.5; overflow-wrap:anywhere; }
+.phrase-line small { display:block; margin-top:4px; line-height:1.45; color:var(--muted); }
+.phrase-actions { justify-content:space-between; margin:2px 0; }
+.phrase-actions button { font-size:14px; color:var(--accent); min-height:40px; overflow-wrap:anywhere; }
+.phrase-actions button:last-child { flex:none; color:var(--miss); }
+@media(max-width:360px) {
+  .drill-status { margin-inline:0; font-size:12px; }
+  .drill-status button { padding-inline:8px; }
+  .library-tabs button { padding:6px; gap:4px; }
+  .practice .listen-row .btn { padding:0 7px; }
+}
+.drill-options { padding:16px; }
+.drill-options .note { margin:14px 0; line-height:1.55; }
+.drill-config { scroll-margin-top:14px; }
+.practice .dock.configuring { position:static; }

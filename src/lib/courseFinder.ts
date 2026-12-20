@@ -1,3 +1,4 @@
+import { DRILL_ID } from "./drills";
 import { TRACKS } from "../content";
 import { workTopics } from "../content/work-series";
 import { MISTAKES_TEXT_ID, WORDS_TEXT_ID, type Data, type PracticeText } from "./store";
@@ -18,7 +19,7 @@ const aliases: Record<string, string> = {
   position: "战略 策略 竞争定位",
 };
 
-export const regularCourse = (t: PracticeText) => t.id !== MISTAKES_TEXT_ID && t.id !== WORDS_TEXT_ID;
+export const regularCourse = (t: PracticeText) => t.id !== DRILL_ID && t.id !== MISTAKES_TEXT_ID && t.id !== WORDS_TEXT_ID;
 const normalize = (s: string) => s.toLowerCase().replace(/[’']/g, "").replace(/[-·]/g, " ");
 
 export function findCourses(texts: PracticeText[], query: string, stage = 0) {

@@ -1,3 +1,4 @@
+import { lineCounts, courseCounts } from "./drills";
 import type { Data } from "./store";
 
 const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -25,7 +26,15 @@ export function validateData(d: unknown): asserts d is Data {
         count(r.step) && r.step <= 5 && count(r.due) && (r.step === 5 ? r.due === 0 : r.due > r.last) &&
         count(r.tries) && r.tries > r.step)) fail();
   }
+  if (d.phrases !== undefined && (!Array.isArray(d.phrases) ||
+      d.phrases.some(p => !item(p) || !p.en.trim() || !str(p.folder) || !p.folder.trim() || p.folder.length>24) ||
+      new Set(d.phrases.map(p=>p.en)).size !== d.phrases.length)) fail();
+  if (d.weakLines !== undefined && (!Array.isArray(d.weakLines) || d.weakLines.length > 300 ||
+      d.weakLines.some(p=>!item(p) || !p.en.trim() || !count(p.misses) || ![0,1].includes(p.streak) || typeof p.critical !== "boolean"))) fail();
   const s = d.settings;
+  if ((s.lineRepeats !== undefined && (!count(s.lineRepeats) || !lineCounts.includes(s.lineRepeats))) ||
+      (s.courseRepeats !== undefined && (!count(s.courseRepeats) || !courseCounts.includes(s.courseRepeats))) ||
+      (s.fadePrompt !== undefined && typeof s.fadePrompt !== "boolean")) fail();
   if (!str(s.accent) || !str(s.engine) || !["en-US","en-GB"].includes(s.accent) || !["builtin","system"].includes(s.engine) ||
       (s.quickStop !== undefined && typeof s.quickStop !== "boolean") ||
       (s.pronunciation !== undefined && typeof s.pronunciation !== "boolean") ||

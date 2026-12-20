@@ -1,3 +1,5 @@
+import DrillLibrary from "./DrillLibrary";
+import { executiveGroups } from "../content/executive";
 import { useEffect, useState } from "react";
 import { status, localDay, emptyPlan, dailyBudget } from "../lib/vocabulary";
 import type { Tab } from "../App";
@@ -57,6 +59,7 @@ export default function Texts({ store, go, openScene }: { store: Store; go: (t: 
 
   useEffect(() => {
     if (editing) return onBack(() => setEditing(null));
+    if (topicId.startsWith("exec-")) return onBack(()=>{setTopicId("executive");toTop();});
     if (query || stage || topicId) return onBack(() => { clearFilters(); toTop(); });
     if (section !== "work") return onBack(() => { setSection("work"); toTop(); });
   }, [editing, query, stage, topicId, section]);
@@ -205,9 +208,10 @@ export default function Texts({ store, go, openScene }: { store: Store; go: (t: 
   const saved = listed(data.savedCourses);
   const recent = listed(data.recentCourses);
   const inTopic = (id: string) => data.texts.filter(t => t.builtin && t.id.startsWith("workshop-" + id + "-"));
-  const general = data.texts.filter(t => t.track === "work" && !t.id.startsWith("workshop-"));
-  const activeList = topic ? inTopic(topic.id) : general;
-  const activeName = topic?.name ?? "职场通用";
+  const execGroup = executiveGroups.find(g => topicId === "exec-" + g.id);
+  const general = data.texts.filter(t => t.track === "work" && !t.id.startsWith("workshop-") && !t.id.startsWith("exec-"));
+  const activeList = execGroup ? listed(execGroup.lessons.map(l=>l.id)) : topic ? inTopic(topic.id) : general;
+  const activeName = execGroup?.name ?? topic?.name ?? "职场通用";
   const topicGroup = (name: string, rounds: number) => (
     <section className="work-section">
       <h2>{name}</h2>
@@ -336,9 +340,19 @@ export default function Texts({ store, go, openScene }: { store: Store; go: (t: 
         </div>
         {!matches.length && <p className="lead">没有找到匹配的课。试试更短的中文或英文关键词。</p>}
         <ul className="texts">{matches.map(renderText)}</ul>
-      </> : section === "work" ? topicId ? <>
+      </> : section === "work" ? topicId === "executive" ? <>
         <div className="topic-heading">
-          <button onClick={() => { setTopicId(""); toTop(); }}><Icon name="prev" size={18} /> 全部专题</button>
+          <button onClick={()=>{setTopicId("");toTop();}}><Icon name="prev" size={18}/> 全部专题</button>
+          <b>高管五种语气 · 60 课</b>
+        </div>
+        <p className="lead">同一个意思，练习委婉、日常、正式、坚定和严厉五种说法。</p>
+        <div className="work-grid exec-grid">{executiveGroups.map(g=><button key={g.id}
+          onClick={()=>{setTopicId("exec-"+g.id);toTop();}}>
+          <span>{g.name}</span><small>{g.lessons.length} 课</small><Icon name="next" size={16}/>
+        </button>)}</div>
+      </> : topicId ? <>
+        <div className="topic-heading">
+          <button onClick={() => { setTopicId(execGroup ? "executive" : ""); toTop(); }}><Icon name="prev" size={18} /> {execGroup ? "五种语气" : "全部专题"}</button>
           <b>{activeName} · {activeList.length} 课</b>
         </div>
         {topic && <p className="lead">{topic.focus}</p>}
@@ -347,12 +361,17 @@ export default function Texts({ store, go, openScene }: { store: Store; go: (t: 
           脱稿实战 · {topic.scene.name}
         </button>}
       </> : <>
+        <button className="exec-link" onClick={()=>{setTopicId("executive");toTop();}}>
+          <Icon name="chat" size={22} /><span><b>高管五种语气</b>
+          <small>战略、融资、并购等 10 个专题 · 60 课</small></span><Icon name="next" size={18}/>
+        </button>
         {topicGroup("高管决策与谈判", 3)}
         {topicGroup("财务与日常管理", 2)}
         <button className="btn ghost wide work-scene" onClick={() => { setTopicId("general"); toTop(); }}>
           职场通用 · 开会、电话、汇报等 {general.length} 课
         </button>
       </> : section === "mine" ? <>
+        <DrillLibrary store={store} practice={()=>go("practice")} />
         <h2 className="section">收藏课程 <span>{saved.length} 课</span></h2>
         {saved.length ? <ul className="texts">{saved.map(renderText)}</ul> :
           <p className="lead">点课程或跟读页的星标，把常练的课放在这里。</p>}
