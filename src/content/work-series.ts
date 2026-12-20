@@ -1,3 +1,4 @@
+import { workshopExtras } from "./work-extra";
 import { parseLines, type ContentText } from "./types";
 import { toneNames, type Situation, versions } from "./tone";
 import type { Card } from "../lib/vocabulary";
@@ -765,13 +766,13 @@ for (const t of workTopics) {
   ] as const;
   for (const [stage, label, lines] of stages) {
     workSeries.push({ id: prefix + "-" + stage, title: t.name + " · " + label + " · " + t.title,
-      stage, lines, focus: t.focus });
+      stage, lines: lines + "\n" + workshopExtras.get(t.id)![stage-1], focus: t.focus });
   }
   const toneLesson = prefix + "-tone";
   const variants = t.scene.turns.flatMap(turn => versions(turn).map((en, i) =>
     en + " | " + toneNames[i] + " · " + turn.facts.join("，") + "。"));
   workSeries.push({ id: toneLesson, title: t.name + " · 语气对照", stage: 2,
-    focus: t.scene.role + "。同一立场，试着用三种方式表达。", lines: variants.join("\n") });
+    focus: t.scene.role + "。同一立场，试着用三种方式表达。", lines: variants.join("\n") + "\n" + workshopExtras.get(t.id)![3] });
   workScenes.push({ ...t.scene, lesson, toneLesson });
   const examples = (lines: string) => parseLines(lines).map(({ en, zh }) => ({ en, zh: zh! }));
   const short = examples(t.short), full = examples(t.full);

@@ -1,3 +1,4 @@
+import { extendText } from "./extensions";
 import { executiveLessons } from "./executive";
 /**
  * All built-in practice content, by track. Order inside a track = suggested order of study.
@@ -15,7 +16,7 @@ import { FLUENCY } from "./fluency";
 import { SOUNDS } from "./sounds";
 import { POEMS } from "./poems";
 
-export const TRACKS: Track[] = [
+const originalTracks: Track[] = [
   {
     id: "work",
     name: "职场沟通",
@@ -56,6 +57,8 @@ export const TRACKS: Track[] = [
     texts: KIDS_CORE,
   },
 ];
+
+export const TRACKS: Track[] = originalTracks.map(t => ({ ...t, texts:t.texts.map(extendText) }));
 
 export const WEEKLY_TEXT_ID = "flu-weekly";
 

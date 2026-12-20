@@ -34,7 +34,8 @@ About twenty minutes, unless the traffic is heavy.
 I'd like to check in, please. The booking is under the name Lee.
 Your room is on the third floor, and breakfast is served until ten.
 Is there anywhere nearby where I can try the local food?
-There's a small market around the corner that stays open late.`,
+There's a small market around the corner that stays open late.
+Could you mark the market on my map?`,
   },
   {
     id: "sample-ielts",
@@ -46,7 +47,9 @@ What I like most is the sound of the water and the birds in the trees.
 It's a place where I can clear my head and plan the day ahead.
 Last spring, I spent a whole afternoon there reading under an old tree.
 For me, it shows how much a small green space can improve city life.
-I think every neighbourhood deserves a place like that.`,
+I think every neighbourhood deserves a place like that.
+I often take visitors there for a short walk.
+It's a good place to talk without having to raise your voice.`,
   },
   {
     id: "sample-sounds",
@@ -58,6 +61,8 @@ Please light the lamp in the living room.
 Read the rules really carefully before the race.
 The cat sat on the mat, and the cup was cut.
 She sells fresh fish at the shop on the street.
-Will you visit the village by the valley in the winter?`,
+Will you visit the village by the valley in the winter?
+Three thick threads went through the thin cloth.
+Victor wore a white vest on Wednesday.`,
   },
 ];

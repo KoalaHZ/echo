@@ -1,3 +1,4 @@
+import { followups } from "./followups";
 import type { ContentText } from "./types";
 
 export const executiveTones = ["委婉", "日常", "正式", "坚定", "严厉"];
@@ -391,12 +392,15 @@ export const executiveGroups: {id:string; name:string; lessons:ContentText[]}[] 
     const lessons: ContentText[] = [];
     for (let i = 0; i < lines.length; i += 6) {
       const [slug, title, audience, intent] = lines[i].split("|");
+      const [secondIntent, ...responses] = followups[id + "-" + slug].split("|");
+      const round = (variants: string[], prompt: string) =>
+        variants.map((en,n) => en + " | " + executiveTones[n] + " · " + prompt);
       lessons.push({
         id: "exec-" + id + "-" + slug,
         title: title + " · 五种语气",
         stage: 2,
         focus: name + " · 对" + audience + "说。 " + intent,
-        lines: lines.slice(i + 1, i + 6).map((en, n) => en + " | " + executiveTones[n] + " · " + intent).join("\n"),
+        lines: [...round(lines.slice(i+1,i+6), intent), ...round(responses, secondIntent)].join("\n"),
       });
     }
     return { id, name, lessons };

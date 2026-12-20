@@ -13,7 +13,7 @@ test("every line has English and Chinese, braces balance, and ids are unique", (
       ids.add(t.id);
       assert.ok([1, 2, 3].includes(t.stage), `${t.id}: bad stage`);
       const raw = t.lines.split("\n").map((l) => l.trim()).filter(Boolean);
-      assert.ok(raw.length >= 5, `${t.id} is short (${raw.length})`);
+      assert.ok(raw.length >= 10, `${t.id} is short (${raw.length})`);
       for (const l of raw) {
         const en = l.split(" | ")[0];
         assert.equal((en.match(/\{/g) ?? []).length, (en.match(/\}/g) ?? []).length, `${t.id}: braces in "${en}"`);
@@ -63,7 +63,7 @@ test("work topics offer linked progression, unique sentences and two contexts pe
     assert.equal(workCards.filter(c => c.lesson === lesson).length, 6);
     for (const t of lessons) {
       const parsed = parseLines(t.lines);
-      assert.equal(parsed.length, t.id.endsWith("-tone") ? topic.scene.turns.length * 3 : 6);
+      assert.equal(parsed.length, t.id.endsWith("-tone") ? 12 : 10);
       for (const {en} of parsed) {
         assert.ok(!lines.has(en), en);
         lines.add(en);
@@ -109,7 +109,7 @@ test("executive catalogue has ten groups of six intents with five unique registe
     assert.equal(g.lessons.length, 6);
     for (const lesson of g.lessons) {
       const items = parseLines(lesson.lines);
-      assert.deepEqual(items.map(i=>i.zh?.split(" · ")[0]), executiveTones);
+      assert.deepEqual(items.map(i=>i.zh?.split(" · ")[0]), [...executiveTones,...executiveTones]);
       assert.ok(lesson.focus && !lesson.focus.includes("undefined"));
       for (const {en} of items) {
         assert.match(en, /[.?]$/);
@@ -118,5 +118,16 @@ test("executive catalogue has ten groups of six intents with five unique registe
       }
     }
   }
-  assert.equal(seen.size,300);
+  assert.equal(seen.size,600);
+});
+
+test("all built-in lessons contain at least ten prompts with either split setting", async ()=>{
+  const {builtins, sentencesOf} = await import("../lib/store");
+  const lessons = builtins();
+  assert.equal(lessons.length,292);
+  for (const lesson of lessons) for (const split of [true,false]){
+    const sentences=sentencesOf(lesson,split);
+    assert.ok(sentences.length>=10,lesson.id);
+    assert.ok(sentences.every(s=>!!s.trim()),lesson.id);
+  }
 });
