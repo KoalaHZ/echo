@@ -1,6 +1,6 @@
-# Echo 发音实验版 1.2.0-lab2
+# Echo 发音实验版 1.2.0-lab3
 
-本分支从发布 1.1.31 兼容版所用的应用提交 `02b62b44d13e1f0314bd382af5fe610702b5c860` 创建。实验版包名为 `com.hz.echo.pronlab2`，独立安装，关闭 Android 自动备份。原版不受影响。请保留正式版及其数据，不要将实验版覆盖到正式版。不要把实验版签名、包名或构建参数带入生产发布。
+本分支从发布 1.1.31 兼容版所用的应用提交 `02b62b44d13e1f0314bd382af5fe610702b5c860` 创建。实验版包名为 `com.hz.echo.pronlab3`，独立安装，关闭 Android 自动备份。原版不受影响。请保留正式版及其数据，不要将实验版覆盖到正式版。不要把实验版签名、包名或构建参数带入生产发布。
 
 ## 在手机上试用
 
@@ -9,6 +9,10 @@
 3. 等待「发音反馈」。准确度、流利度和韵律均按百分制显示。标记词建议回听，点单词可听录音中的对应片段。音标为目标读音。可能漏读的词没有可用片段。
 4. 首次评分会加载模型。连续练习时比较首句和后续句的耗时。离开跟读页或空闲 45 秒后释放发音引擎。耗时包括提取录音、加载资料和推理。
 5. 实验版的发音分只用于反馈，不改变原有通关、统计和复习逻辑。用户粘贴的新句子若没有对应的预制音素，保留原内容评分。整篇连读、单词和脱稿问答没有启用这一套句子发音评分。
+
+## 第三版的职场专题
+
+在「课程 → 职场专题」选择 12 个专题之一。每个专题有短句、完整句、汇报三课，每课 6 句，另有两轮脱稿问答。72 个关键词各有两个练习语境。数据与案例均为虚构。第二版的安装包和进度独立，换版时可先在旧版「设置 → 本机备份」导出完整备份，再在全新的第三版中恢复。恢复会替换目标应用进度，备份含录音，请妥善保管。
 
 ## 第二版的变化
 
@@ -38,12 +42,12 @@ mkdir -p voice-cache
 curl -fsSL https://github.com/KoalaHZ/echo/releases/download/voice-cache/voices.tar -o /tmp/echo-lab-voices.tar
 echo 'bb4111d5803102024b6f083be3bea3f1443160110db525b2228ed27a424bcf53  /tmp/echo-lab-voices.tar' | sha256sum -c -
 tar xf /tmp/echo-lab-voices.tar -C voice-cache
-python3 scripts/render_voices.py /tmp/echo-lab-sentences.json voice-cache public/voice
+bash scripts/render_lab_voices.sh /tmp/echo-lab-sentences.json voice-cache
 npm run build
 npx --no-install cap sync android
 bash scripts/fetch_models.sh
 cd android
-ECHO_PLATFORM_RECEIVERS=true APP_VERSION_CODE=2 APP_VERSION_NAME=1.2.0-lab2 bash gradlew :app:assembleRelease
+ECHO_PLATFORM_RECEIVERS=true APP_VERSION_CODE=3 APP_VERSION_NAME=1.2.0-lab3 bash gradlew :app:assembleRelease
 ```
 
 输出为未签名构建。仅使用独立实验签名对测试包签名，验证 v1、v2、v3 以及 16 KiB 对齐。不要访问生产签名环境。声音缓存如已更新，请复核其内容和来源后更新摘要。

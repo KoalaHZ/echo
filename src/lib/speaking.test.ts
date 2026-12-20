@@ -62,7 +62,7 @@ test("undo restores the last practice snapshot, preserving manual stars", () => 
 
 test("all dialogue turns link to courses and self-assessments round-trip with legacy data", () => {
   const ids = new Set(builtins().map(t => t.id));
-  assert.equal(new Set(situations.map(s => s.lesson)).size, 8);
+  assert.equal(new Set(situations.map(s => s.lesson)).size, 20);
   const old = unpack(pack(initial(), false));
   assert.equal(old.speaking, undefined);
   let data = old;
@@ -75,7 +75,7 @@ test("all dialogue turns link to courses and self-assessments round-trip with le
     });
   }
   const restored = unpack(pack(data, false));
-  assert.equal(Object.keys(restored.speaking!).length, 16);
+  assert.equal(Object.keys(restored.speaking!).length, situations.length * 2);
   for (const answer of Object.values(restored.speaking!))
     assert.deepEqual(answer, { tries: 2, complete: true, date: 20 });
   assert.throws(() => unpack(pack(data, false).replace('"tries":2','"tries":-1')));

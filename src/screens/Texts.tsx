@@ -15,6 +15,7 @@ import {
 } from "../lib/store";
 import { ALL, loadBankIndex, type BankIndex, type BankTopic } from "../lib/bank";
 import { bankTextId, bankTitle, openBank } from "../lib/bankActions";
+import { workTopics } from "../content/work-series";
 import { stageName, TRACKS, WEEKLY_TEXT_ID } from "../content";
 import type { Stage, Track } from "../content/types";
 import { deleteSaved, playSaved } from "../lib/speech";
@@ -23,8 +24,11 @@ import { splitSentences } from "../lib/text";
 
 type Store = ReturnType<typeof useData>;
 
-export default function Texts({ store, go }: { store: Store; go: (t: Tab) => void }) {
+export default function Texts({ store, go, openScene }: { store: Store; go: (t: Tab) => void; openScene: (id: string) => void }) {
   const { data, update } = store;
+  const [topicId, setTopicId] = useState(() =>
+    workTopics.find(t => data.currentId.startsWith("workshop-" + t.id + "-"))?.id ?? "");
+  const topic = workTopics.find(t => t.id === topicId);
   const [query, setQuery] = useState("");
   const [stage, setStage] = useState<number>(0);
   const [editing, setEditing] = useState<PracticeText | "new" | null>(null);
@@ -173,9 +177,10 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
   const trackTexts = (tr: Track) => tr.texts.map((c) => byId.get(c.id)).filter((t): t is PracticeText => !!t);
   const special = new Set([WORDS_TEXT_ID, MISTAKES_TEXT_ID]);
   const term = query.trim().toLowerCase();
-  const filtering = !!term || !!stage;
+  const filtering = !!term || !!stage || !!topic;
   const matches = filtering ? data.texts.filter(t => {
     if (special.has(t.id)) return false;
+    if (topic && !t.id.startsWith("workshop-" + topic.id + "-")) return false;
     if (stage && (stage !== t.stage || !["work", "life", "fluency"].includes(t.track ?? ""))) return false;
     if (!term) return true;
     const track = TRACKS.find(tr => tr.id === t.track);
@@ -269,10 +274,24 @@ export default function Texts({ store, go }: { store: Store; go: (t: Tab) => voi
         {["全部", "短语块", "完整句", "小段落"].map((name, i) =>
           <button key={name} aria-pressed={stage === i} onClick={() => setStage(i)}>{name}</button>)}
       </div>
+      <div className="work-topics">
+        <label htmlFor="work-topic">职场专题</label>
+        <select id="work-topic" value={topicId} onChange={e => {
+          setTopicId(e.target.value);
+          setStage(0);
+          setQuery("");
+        }}>
+          <option value="">选专题 · 共 {workTopics.length} 个</option>
+          {workTopics.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+      </div>
       {filtering ? <>
-        <p className="lead">{stage ? "职场、生活和流利表达 · " : ""}找到 {matches.length} 篇</p>
+        <p className="lead">{topic ? topic.focus + " " : stage ? "职场、生活和流利表达 · " : ""}找到 {matches.length} 篇</p>
         <ul className="texts">{matches.map(renderText)}</ul>
-        <button className="btn ghost wide" onClick={() => { setQuery(""); setStage(0); }}>清除筛选</button>
+        {topic && <button className="btn primary wide work-scene" onClick={() => openScene("workshop-" + topic.id + "-2")}>
+          脱稿实战 · {topic.scene.name}
+        </button>}
+        <button className="btn ghost wide" onClick={() => { setQuery(""); setStage(0); setTopicId(""); }}>清除筛选</button>
       </> : <>
       <section className="card today">
         <h2>今天练什么</h2>

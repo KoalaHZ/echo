@@ -14,7 +14,8 @@ const deck = buildDeck(index.topics.map(t => ({
 })));
 
 test("every speaking situation has six usable targets and every card has two contexts", t => {
-  assert.equal(core.length, 48);
+  assert.equal(core.length, 120);
+  assert.equal(new Set(core.map(c => c.word)).size, core.length);
   for (const scene of situations) {
     assert.equal(core.filter(c => c.lesson === scene.lesson).length, 6);
   }
@@ -47,8 +48,8 @@ test("daily limit, course selection, higher levels and due-first ordering", () =
   for (let start=0; start<6; start++) {
     assert.equal(nextCard(deck,{...emptyPlan(),start},101)?.level, start);
   }
-  assert.equal(nextCard(deck.slice(48), emptyPlan(), 101)?.level, 2);
-  assert.equal(nextCard(deck.slice(48), emptyPlan(), 101)?.topic, "职场");
+  assert.equal(nextCard(deck.slice(core.length), emptyPlan(), 101)?.level, 2);
+  assert.equal(nextCard(deck.slice(core.length), emptyPlan(), 101)?.topic, "职场");
 });
 
 test("five delayed recalls required, no same-day credit, a miss restarts intervals", () => {

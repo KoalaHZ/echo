@@ -4,6 +4,7 @@
  * the traditional nursery rhymes.
  */
 import type { Stage, Track } from "./types";
+import { workSeries } from "./work-series";
 import { WORK_CORE } from "./work-core";
 import { LIFE_CORE } from "./life-core";
 import { KIDS_CORE } from "./kids-core";
@@ -17,8 +18,8 @@ export const TRACKS: Track[] = [
   {
     id: "work",
     name: "职场沟通",
-    desc: "开会、汇报、电话、邮件跟进、讲数字",
-    texts: [...WORK_1, ...WORK_CORE, ...WORK_2, ...WORK_3],
+    desc: "会议、汇报、审计、银行、租约和门店经营",
+    texts: [...WORK_1, ...WORK_CORE, ...WORK_2, ...WORK_3, ...workSeries],
   },
   {
     id: "life",

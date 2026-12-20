@@ -1,3 +1,4 @@
+import { core } from "../content/vocabulary";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../Icon";
 import { situations } from "../content/situations";
@@ -96,13 +97,13 @@ export default function Vocabulary({ store, openScene }: { store: Store; openSce
       去实战 · {situations.find(s => s.lesson === last.card.lesson)?.name}
     </button>}
     <details className="vocab-route">
-      <summary>新词起点 · {plan.start < 0 ? "实战 48 词 → B1" : levels[plan.start] + " 起"}</summary>
+      <summary>新词起点 · {plan.start < 0 ? "实战 " + core.length + " 词 → B1" : levels[plan.start] + " 起"}</summary>
       <select aria-label="新词起点" value={plan.start} onChange={e => {
         const start = Number(e.target.value);
         setLast(undefined);
         update(d => ({ ...d, vocabulary: { ...plan, start } }));
       }}>
-        <option value={-1}>实战 48 词，再从 B1 逐级扩展</option>
+        <option value={-1}>实战 {core.length} 词，再从 B1 逐级扩展</option>
         {levels.map((name, i) => <option value={i} key={name}>从句库 {name} 开始</option>)}
       </select>
       <p>切换起点会保留复习计划。句库按词条等级由浅入深，同级优先职场和经济。例句难度可能高于目标词。</p>

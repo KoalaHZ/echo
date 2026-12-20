@@ -1,3 +1,4 @@
+import { workScenes } from "./work-series";
 export type Turn = { ask: string; facts: [string, string]; sample: string };
 export type Situation = { lesson: string; name: string; level: 1 | 2 | 3; turns: [Turn, Turn] };
 export const levels = ["全部", "基础", "进阶", "挑战"];
@@ -35,4 +36,5 @@ export const situations: Situation[] = [
     { ask: "What if the rate on our twelve million dollar floating-rate loan rises by one percentage point?", facts: ["假设全年本金不变", "每年多付 12 万元利息"], sample: "Assuming the balance stays the same throughout the year, we'd pay an extra hundred and twenty thousand dollars in annual interest." },
     { ask: "And if rates go up by two percentage points instead?", facts: ["每月平均多付 2 万元", "建议更新现金流预测"], sample: "That would cost us an extra twenty thousand dollars a month on average. I'd update our cash flow forecast." },
   ] },
+  ...workScenes,
 ];

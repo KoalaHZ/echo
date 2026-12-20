@@ -42,7 +42,7 @@ async function exercise() {
     find(".texts .text-main");
     await click(".tab:nth-child(2)");
     await click(".modes button:last-child");
-    if (document.querySelectorAll(".scene-choice").length !== 2) throw Error("Level filter");
+    if (document.querySelectorAll(".scene-choice").length !== 5) throw Error("Level filter");
     await click(".scene-choice");
     if (document.querySelector(".example")) throw Error("Answer revealed too soon");
     await fill("form input", "synthetic answer");

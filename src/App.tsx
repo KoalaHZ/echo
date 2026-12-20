@@ -24,6 +24,10 @@ export default function App() {
   const store = useData();
   const [tab, setTab] = useState<Tab>("practice");
   const [lesson, setLesson] = useState<string>();
+  function openScene(id: string) {
+    setLesson(id);
+    setTab("speaking");
+  }
   useEffect(() => { if (tab !== "speaking") setLesson(undefined); }, [tab]);
   setEngine(store.data.settings.engine);
   setModelVoices(store.data.settings.modelVoice);
@@ -48,11 +52,8 @@ export default function App() {
         {store.saveError && <p role="alert" className="error">{store.saveError}</p>}
         {tab === "practice" && <Practice store={store} go={setTab} />}
         {tab === "speaking" && <Speaking store={store} go={setTab} initialLesson={lesson} />}
-        {tab === "texts" && <Texts store={store} go={setTab} />}
-        {tab === "words" && <Words store={store} go={setTab} openScene={id => {
-          setLesson(id);
-          setTab("speaking");
-        }} />}
+        {tab === "texts" && <Texts store={store} go={setTab} openScene={openScene} />}
+        {tab === "words" && <Words store={store} go={setTab} openScene={openScene} />}
         {tab === "settings" && <SettingsScreen store={store} />}
       </main>
       <nav className="tabs">

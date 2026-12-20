@@ -1,3 +1,4 @@
+import { workCards } from "./work-series";
 import type { Card } from "../lib/vocabulary";
 
 // Original mini-dialogue material. Each target has a second context for delayed recall.
@@ -338,4 +339,5 @@ export const core: Card[] = [
       { en: "The chart shows our sensitivity to changes in sales.", zh: "图表显示了我们对销售额变化的敏感程度。" },
     ],
   },
+  ...workCards,
 ];

@@ -47,3 +47,40 @@ test("stage 1 lines are short chunks", () => {
         for (const { en } of parseLines(t.lines))
           assert.ok(en.split(" ").length <= 10, `${t.id}: stage 1 line too long "${en}"`);
 });
+
+test("work topics offer linked progression, unique sentences and two contexts per target", async () => {
+  const { workTopics, workSeries, workScenes, workCards } = await import("./work-series");
+  const work = TRACKS.find(t => t.id === "work")!;
+  assert.equal(work.texts.length, 76);
+  assert.equal(workTopics.length, 12);
+  assert.equal(workSeries.length, 36);
+  const lines = new Set(work.texts.filter(t => !workSeries.includes(t)).flatMap(t => parseLines(t.lines).map(l => l.en)));
+  for (const topic of workTopics) {
+    const lessons = workSeries.filter(t => t.id.startsWith("workshop-" + topic.id + "-"));
+    assert.deepEqual(lessons.map(t => t.stage), [1, 2, 3]);
+    const lesson = lessons[1].id;
+    assert.ok(workScenes.some(s => s.lesson === lesson));
+    assert.equal(workCards.filter(c => c.lesson === lesson).length, 6);
+    for (const t of lessons) {
+      const parsed = parseLines(t.lines);
+      assert.equal(parsed.length, 6);
+      for (const {en} of parsed) {
+        assert.ok(!lines.has(en), en);
+        lines.add(en);
+      }
+    }
+  }
+});
+
+test("adding the workshop restores older courses, notes and scores without resetting progress", async () => {
+  const { builtins, refreshBuiltins } = await import("../lib/store");
+  const old = builtins().filter(t => !t.id.startsWith("workshop-"));
+  const first = { ...old[0], pos: 3, best: { 1: "5" }, round: [1] };
+  const personal = { id:"custom-text", title:"Notes", body:"One example.", pos:0, best:{}, updated:0 };
+  const refreshed = refreshBuiltins([first, ...old.slice(1), personal]);
+  assert.equal(refreshed.length, old.length + 37);
+  assert.deepEqual(refreshed.find(t => t.id === first.id)?.best, first.best);
+  assert.equal(refreshed.find(t => t.id === first.id)?.pos, 3);
+  assert.deepEqual(refreshed.find(t => t.id === personal.id), personal);
+  assert.equal(refreshBuiltins(refreshed).length, refreshed.length);
+});
