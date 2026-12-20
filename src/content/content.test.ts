@@ -51,7 +51,7 @@ test("stage 1 lines are short chunks", () => {
 test("work topics offer linked progression, unique sentences and two contexts per target", async () => {
   const { workTopics, workSeries, workScenes, workCards } = await import("./work-series");
   const work = TRACKS.find(t => t.id === "work")!;
-  assert.equal(work.texts.length, 120);
+  assert.equal(work.texts.length, 180);
   assert.equal(workTopics.length, 20);
   assert.equal(workSeries.length, 80);
   const lines = new Set(work.texts.filter(t => !workSeries.includes(t)).flatMap(t => parseLines(t.lines).map(l => l.en)));
@@ -99,4 +99,24 @@ test("executive pressure rounds and all three tone variants open the matching pr
       assert.deepEqual(prompts.slice(index*3, index*3+3).map(x => x.en), answers);
     });
   }
+});
+
+test("executive catalogue has ten groups of six intents with five unique registers each", async () => {
+  const { executiveGroups, executiveTones } = await import("./executive");
+  assert.equal(executiveGroups.length, 10);
+  const seen = new Set<string>();
+  for (const g of executiveGroups) {
+    assert.equal(g.lessons.length, 6);
+    for (const lesson of g.lessons) {
+      const items = parseLines(lesson.lines);
+      assert.deepEqual(items.map(i=>i.zh?.split(" · ")[0]), executiveTones);
+      assert.ok(lesson.focus && !lesson.focus.includes("undefined"));
+      for (const {en} of items) {
+        assert.match(en, /[.?]$/);
+        assert.ok(!seen.has(en), en);
+        seen.add(en);
+      }
+    }
+  }
+  assert.equal(seen.size,300);
 });

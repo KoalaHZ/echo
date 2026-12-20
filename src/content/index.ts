@@ -1,3 +1,4 @@
+import { executiveLessons } from "./executive";
 /**
  * All built-in practice content, by track. Order inside a track = suggested order of study.
  * Everything is original writing, except poems and quotations (public domain, credited) and
@@ -19,7 +20,7 @@ export const TRACKS: Track[] = [
     id: "work",
     name: "职场沟通",
     desc: "会议、汇报、审计、银行、租约和门店经营",
-    texts: [...WORK_1, ...WORK_CORE, ...WORK_2, ...WORK_3, ...workSeries],
+    texts: [...WORK_1, ...WORK_CORE, ...WORK_2, ...WORK_3, ...workSeries, ...executiveLessons],
   },
   {
     id: "life",
