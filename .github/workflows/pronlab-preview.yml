@@ -111,20 +111,18 @@ jobs:
         run: |
           set -euo pipefail
           cd android
-          # Keep this Maven Central mirror local to the lab runner. Retain all repository defaults.
-          cat >/tmp/echo-mirror.gradle <<'GRADLE'
-          gradle.beforeProject { p ->
-              [p.buildscript.repositories, p.repositories].each { repos ->
-                  repos.google()
-                  repos.maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
-              }
-          }
-          GRADLE
-          for task in tests assemble; do
-            args=(:app:assembleRelease)
-            if [[ "$task" == tests ]]; then args=(-p recording-tests test); fi
-            bash gradlew "${args[@]}" --no-daemon -I /tmp/echo-mirror.gradle || bash gradlew "${args[@]}" --no-daemon
-          done
+          # Scope the Central mirror to this disposable checkout, including repositories
+          # declared by the root build on behalf of its subprojects.
+          python3 - <<'PY'
+          from pathlib import Path
+          for root in (Path('.'),Path('../node_modules/@capacitor')):
+              for script in root.rglob('build.gradle'):
+                  original = script.read_text()
+                  if 'mavenCentral()' in original:
+                      script.write_text(original.replace('mavenCentral()', "maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }"))
+          PY
+          bash gradlew -p recording-tests test --no-daemon
+          bash gradlew :app:assembleRelease --no-daemon
       - name: Verify package and sign with a disposable lab-only certificate
         run: |
           set -euo pipefail
