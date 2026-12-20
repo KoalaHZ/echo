@@ -14,7 +14,7 @@ const deck = buildDeck(index.topics.map(t => ({
 })));
 
 test("every speaking situation has six usable targets and every card has two contexts", t => {
-  assert.equal(core.length, 120);
+  assert.equal(core.length, 168);
   assert.equal(new Set(core.map(c => c.word)).size, core.length);
   for (const scene of situations) {
     assert.equal(core.filter(c => c.lesson === scene.lesson).length, 6);

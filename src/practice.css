@@ -146,3 +146,6 @@
 @media (max-width: 375px) {
   .practice > .dock { margin-inline: -12px; }
 }
+.tone-switch { margin: 10px 0 4px; }
+.tone-tip { font-size: 13px; line-height: 1.5; color: var(--muted); margin: 6px 2px 10px; }
+.exec-filter { margin-bottom: 10px; }

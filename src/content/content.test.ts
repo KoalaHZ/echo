@@ -51,19 +51,19 @@ test("stage 1 lines are short chunks", () => {
 test("work topics offer linked progression, unique sentences and two contexts per target", async () => {
   const { workTopics, workSeries, workScenes, workCards } = await import("./work-series");
   const work = TRACKS.find(t => t.id === "work")!;
-  assert.equal(work.texts.length, 76);
-  assert.equal(workTopics.length, 12);
-  assert.equal(workSeries.length, 36);
+  assert.equal(work.texts.length, 120);
+  assert.equal(workTopics.length, 20);
+  assert.equal(workSeries.length, 80);
   const lines = new Set(work.texts.filter(t => !workSeries.includes(t)).flatMap(t => parseLines(t.lines).map(l => l.en)));
   for (const topic of workTopics) {
     const lessons = workSeries.filter(t => t.id.startsWith("workshop-" + topic.id + "-"));
-    assert.deepEqual(lessons.map(t => t.stage), [1, 2, 3]);
+    assert.deepEqual(lessons.map(t => t.stage), [1, 2, 3, 2]);
     const lesson = lessons[1].id;
     assert.ok(workScenes.some(s => s.lesson === lesson));
     assert.equal(workCards.filter(c => c.lesson === lesson).length, 6);
     for (const t of lessons) {
       const parsed = parseLines(t.lines);
-      assert.equal(parsed.length, 6);
+      assert.equal(parsed.length, t.id.endsWith("-tone") ? topic.scene.turns.length * 3 : 6);
       for (const {en} of parsed) {
         assert.ok(!lines.has(en), en);
         lines.add(en);
@@ -78,9 +78,25 @@ test("adding the workshop restores older courses, notes and scores without reset
   const first = { ...old[0], pos: 3, best: { 1: "5" }, round: [1] };
   const personal = { id:"custom-text", title:"Notes", body:"One example.", pos:0, best:{}, updated:0 };
   const refreshed = refreshBuiltins([first, ...old.slice(1), personal]);
-  assert.equal(refreshed.length, old.length + 37);
+  assert.equal(refreshed.length, old.length + 81);
   assert.deepEqual(refreshed.find(t => t.id === first.id)?.best, first.best);
   assert.equal(refreshed.find(t => t.id === first.id)?.pos, 3);
   assert.deepEqual(refreshed.find(t => t.id === personal.id), personal);
   assert.equal(refreshBuiltins(refreshed).length, refreshed.length);
+});
+
+test("executive pressure rounds and all three tone variants open the matching practice sentence", async () => {
+  const { workScenes, workSeries } = await import("./work-series");
+  const { versions } = await import("./tone");
+  assert.equal(workScenes.filter(s => s.turns.length === 3).length, 8);
+  for (const scene of workScenes) {
+    const lesson = workSeries.find(t => t.id === scene.toneLesson)!;
+    const prompts = parseLines(lesson.lines);
+    assert.ok(scene.role);
+    scene.turns.forEach((turn, index) => {
+      const answers = versions(turn);
+      assert.equal(new Set(answers).size, 3);
+      assert.deepEqual(prompts.slice(index*3, index*3+3).map(x => x.en), answers);
+    });
+  }
 });

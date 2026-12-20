@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { toneNames, toneTips, versions } from "../content/tone";
 import type { Tab } from "../App";
 import { Icon } from "../Icon";
 import { levels, situations, type Situation } from "../content/situations";
@@ -18,6 +19,7 @@ type Stage = "idle" | "playing" | "listening" | "processing";
 
 export default function Speaking({ store, go, initialLesson }: Props & { initialLesson?: string }) {
   const [level, setLevel] = useState(0);
+  const [executiveOnly, setExecutiveOnly] = useState(false);
   const [scene, select] = useState<Situation | undefined>(() => situations.find(s => s.lesson === initialLesson));
   const [round, setRound] = useState(0);
   const top = useRef<HTMLDivElement>(null);
@@ -27,7 +29,7 @@ export default function Speaking({ store, go, initialLesson }: Props & { initial
     if (scene) return onBack(() => select(undefined));
   }, [scene, round]);
 
-  const options = situations.filter(s => !level || s.level === level);
+  const options = situations.filter(s => executiveOnly ? s.turns.length === 3 : !level || s.level === level);
   const recommended = options.find(s => s.lesson === data.currentId);
   if (recommended) options.unshift(...options.splice(options.indexOf(recommended), 1));
 
@@ -37,12 +39,16 @@ export default function Speaking({ store, go, initialLesson }: Props & { initial
       {scene && <button className="btn ghost" onClick={() => select(undefined)}>换场景</button>}
     </header>
     {scene ? <Conversation key={scene.lesson + round} store={store} go={go} scene={scene}
-      round={round} next={() => round === 0 ? setRound(1) : select(undefined)} /> : <>
-      <p className="lead">先回答，再接追问。用自己的话说，最后核对两个要点。</p>
-      <div className="modes" role="group" aria-label="实战难度">
+      round={round} next={() => round + 1 < scene.turns.length ? setRound(round + 1) : select(undefined)} /> : <>
+      <p className="lead">先回答，再接追问。高管专题再加一轮施压，练习守住底线。</p>
+      <button className="btn ghost wide exec-filter" aria-pressed={executiveOnly}
+        onClick={() => { setExecutiveOnly(!executiveOnly); setLevel(0); }}>
+        {executiveOnly ? "返回全部场景" : "高管决策与谈判 · 8 个场景"}
+      </button>
+      {!executiveOnly && <div className="modes" role="group" aria-label="实战难度">
         {levels.map((name, i) => <button key={name} aria-pressed={level === i}
           onClick={() => setLevel(i)}>{name}</button>)}
-      </div>
+      </div>}
       {options.map(s => {
         const records = s.turns.map((_, i) => data.speaking?.[s.lesson + "/" + i]);
         const done = records.filter(r => r?.complete).length;
@@ -52,10 +58,10 @@ export default function Speaking({ store, go, initialLesson }: Props & { initial
           select(s);
         }}>
           <span>
-            <small>{levels[s.level]} · {s === recommended ? "当前课程" : s.lesson.startsWith("w") ? "职场" : "生活"}</small>
+            <small>{levels[s.level]} · {s === recommended ? "当前课程" : s.turns.length === 3 ? "高管" : s.lesson.startsWith("w") ? "职场" : "生活"}</small>
             <b>{s.name}</b>
           </span>
-          <span>{done === 2 ? "再练" : done + " / 2"} <Icon name="next" size={17} /></span>
+          <span>{done === s.turns.length ? "再练" : done + " / " + s.turns.length} <Icon name="next" size={17} /></span>
         </button>;
       })}
       <p className="note">进度按自评记录。每题说清两个要点后，计为完成。</p>
@@ -78,6 +84,8 @@ function Conversation({ store, go, scene, round, next }: Props & {
   const [saved, setSaved] = useState(false);
   const [example, show] = useState(false);
   const question = scene.turns[round];
+  const [tone, setTone] = useState(1);
+  const reference = question.tones ? versions(question)[tone] : question.sample;
   const learned = core.filter(c => c.lesson === scene.lesson && data.vocabulary?.history[c.word]);
   const used = learned.filter(c => blank(answer, c.word) !== answer);
   const [hint, setHint] = useState(false);
@@ -146,7 +154,8 @@ function Conversation({ store, go, scene, round, next }: Props & {
 
   return <>
     <div className="question">
-      <small>{levels[scene.level]} · {round ? "追问  2 / 2" : "提问  1 / 2"}</small>
+      <small>{levels[scene.level]} · {["提问", "追问", "施压"][round]} {round + 1} / {scene.turns.length}</small>
+      {scene.role && <p className="note">{scene.role}</p>}
       <h2 lang="en">{question.ask}</h2>
       <button className="btn ghost" disabled={busy && stage !== "playing"} onClick={() => {
         if (stage === "playing") {
@@ -156,6 +165,13 @@ function Conversation({ store, go, scene, round, next }: Props & {
         } else void play(question.ask);
       }}><Icon name={stage === "playing" ? "stop" : "play"} size={16} />{stage === "playing" ? "停止播放" : "听问题"}</button>
     </div>
+    {question.tones && <>
+      <div className="modes tone-switch" role="group" aria-label="选择回答语气">
+        {toneNames.map((label, i) => <button key={label} disabled={busy} aria-pressed={tone === i}
+          onClick={() => setTone(i)}>{label}</button>)}
+      </div>
+      <p className="tone-tip">{toneTips[tone]}</p>
+    </>}
     {learned.length > 0 && <div className="vocab-hints">
       {used.length > 0 && <p>回答中出现了 {used.map(c => c.word).join(" · ")}</p>}
       <button className="undo-score" onClick={() => setHint(!hint)}>{hint ? "收起搭配" : "回想学过的词 · 看提示"}</button>
@@ -181,11 +197,17 @@ function Conversation({ store, go, scene, round, next }: Props & {
     </button>}
     {saved && <p className="lead" role="status">{complete ? "已完成" : "待复练"} · 已自评 {data.speaking?.[id]?.tries} 次</p>}
     {answer && (example ? <div className="example">
-      <small>参考表达 · 可以换种说法</small><p lang="en">{question.sample}</p>
-      <button className="btn ghost" disabled={busy} onClick={() => play(question.sample)}>听参考表达</button>
+      <small>{question.tones ? toneNames[tone] + "表达 · 切换语气对比" : "参考表达 · 可以换种说法"}</small><p lang="en">{reference}</p>
+      <button className="btn ghost" disabled={busy} onClick={() => play(reference)}>听参考表达</button>
+      {scene.toneLesson && <button className="btn ghost" disabled={busy} onClick={() => {
+        const pos = round * 3 + tone;
+        update(d => ({ ...d, currentId: scene.toneLesson!, texts: d.texts.map(t =>
+          t.id === scene.toneLesson ? { ...t, pos } : t) }));
+        go("practice");
+      }}>跟读这句</button>}
     </div> : <button className="undo-score" onClick={() => show(true)}>看看一种说法</button>)}
     {saved && <button className="btn primary wide" disabled={busy} onClick={next}>
-      {round ? "返回场景" : "继续回答追问"}
+      {round + 1 === scene.turns.length ? "返回场景" : round === 0 ? "继续回答追问" : "接受最后一轮施压"}
     </button>}
     {typed ? <form onSubmit={e => {
       e.preventDefault();

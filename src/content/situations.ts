@@ -1,6 +1,7 @@
 import { workScenes } from "./work-series";
-export type Turn = { ask: string; facts: [string, string]; sample: string };
-export type Situation = { lesson: string; name: string; level: 1 | 2 | 3; turns: [Turn, Turn] };
+import type { Situation } from "./tone";
+export type { Situation, Turn } from "./tone";
+
 export const levels = ["全部", "基础", "进阶", "挑战"];
 
 export const situations: Situation[] = [

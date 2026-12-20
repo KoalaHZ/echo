@@ -281,8 +281,13 @@ export default function Texts({ store, go, openScene }: { store: Store; go: (t: 
           setStage(0);
           setQuery("");
         }}>
-          <option value="">选专题 · 共 {workTopics.length} 个</option>
-          {workTopics.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+          <option value="">高管决策等 {workTopics.length} 个专题</option>
+          <optgroup label="高管决策与谈判">
+            {workTopics.filter(t => t.scene.turns.length === 3).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </optgroup>
+          <optgroup label="财务与日常管理">
+            {workTopics.filter(t => t.scene.turns.length === 2).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </optgroup>
         </select>
       </div>
       {filtering ? <>

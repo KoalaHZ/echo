@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { toneNames, toneTips } from "../content/tone";
 import type { Tab } from "../App";
 import { Icon } from "../Icon";
 import { hasSpeech, scoreAttempt, wordKey, type Score } from "../lib/score";
@@ -421,6 +422,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       </div>
     );
 
+  const toneDrill = text.builtin && text.id.startsWith("workshop-") && text.id.endsWith("-tone");
   const canPause = run === "auto" && phase === "result" && !!take;
   const tokens = words(sentence);
   const display = score?.words ?? tokens.map((t) => ({ text: t, status: "plain" as const, heard: undefined }));
@@ -466,6 +468,14 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
           <b>要点</b> {showFocus ? text.focus : "点开看本篇练习要点"}
         </button>
       )}
+      {toneDrill && phase !== "listening" && <>
+        <div className="modes tone-switch" role="group" aria-label="切换表达语气">
+          {toneNames.map((label, i) => <button key={label} aria-pressed={pos % 3 === i}
+            disabled={!!run || phase === "processing"}
+            onClick={() => { if (i !== pos % 3) goTo(pos - pos % 3 + i); }}>{label}</button>)}
+        </div>
+        <p className="tone-tip">{toneTips[pos % 3]}</p>
+      </>}
       <div className="progress">
         {sentences.map((_, i) => (
           <button
