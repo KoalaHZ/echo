@@ -31,6 +31,9 @@ export function validateData(d: unknown): asserts d is Data {
       (s.pronunciation !== undefined && typeof s.pronunciation !== "boolean") ||
       !n(s.rate) || s.rate < 0.4 || s.rate > 2 ||
       !["autoPlay","splitLong","preferOffline","showZh","marks","modelVoice"].every(k=>typeof s[k]==="boolean")) fail();
+  for (const list of [d.savedCourses, d.recentCourses]) {
+    if (list !== undefined && (!Array.isArray(list) || !list.every(str) || new Set(list).size !== list.length)) fail();
+  }
   const ids = new Set<string>();
   for (const t of d.texts) {
     if (!obj(t) || !str(t.id) || !t.id || ids.has(t.id) || !str(t.title) || !str(t.body) ||

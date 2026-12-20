@@ -19,15 +19,16 @@ import { workTopics } from "../content/work-series";
 import { stageName, TRACKS, WEEKLY_TEXT_ID } from "../content";
 import type { Stage, Track } from "../content/types";
 import { deleteSaved, playSaved } from "../lib/speech";
-import { pending } from "../lib/back";
+import { findCourses, regularCourse, toggleCourse } from "../lib/courseFinder";
+import { onBack, pending } from "../lib/back";
 import { splitSentences } from "../lib/text";
 
 type Store = ReturnType<typeof useData>;
 
 export default function Texts({ store, go, openScene }: { store: Store; go: (t: Tab) => void; openScene: (id: string) => void }) {
   const { data, update } = store;
-  const [topicId, setTopicId] = useState(() =>
-    workTopics.find(t => data.currentId.startsWith("workshop-" + t.id + "-"))?.id ?? "");
+  const [section, setSection] = useState<"work" | "all" | "mine">("work");
+  const [topicId, setTopicId] = useState("");
   const topic = workTopics.find(t => t.id === topicId);
   const [query, setQuery] = useState("");
   const [stage, setStage] = useState<number>(0);
@@ -44,6 +45,21 @@ export default function Texts({ store, go, openScene }: { store: Store; go: (t: 
   useEffect(() => {
     loadBankIndex().then(setBank, (e) => setBankError(String(e?.message ?? e)));
   }, []);
+
+  function clearFilters() {
+    setQuery("");
+    setTopicId("");
+    setStage(0);
+  }
+  function toTop() {
+    document.querySelector("main.screen")?.scrollTo(0, 0);
+  }
+
+  useEffect(() => {
+    if (editing) return onBack(() => setEditing(null));
+    if (query || stage || topicId) return onBack(() => { clearFilters(); toTop(); });
+    if (section !== "work") return onBack(() => { setSection("work"); toTop(); });
+  }, [editing, query, stage, topicId, section]);
 
   async function startBank(topic: BankTopic, level: number) {
     if (!bank || busy) return;
@@ -130,7 +146,7 @@ export default function Texts({ store, go, openScene }: { store: Store; go: (t: 
   const renderText = (t: PracticeText) => {
     const list = sentencesOf(t, data.settings.splitLong);
     const { n, done } = progressOf(t);
-    const own = !t.builtin;
+    const own = !t.builtin && !t.bank;
     return (
       <li key={t.id} className={t.id === data.currentId ? "cur" : ""}>
         <button className="text-main" onClick={() => choose(t.id)}>
@@ -144,6 +160,9 @@ export default function Texts({ store, go, openScene }: { store: Store; go: (t: 
             <i style={{ width: `${n ? (done / n) * 100 : 0}%` }} />
           </span>
         </button>
+        {!t.bank && <button className="course-star" aria-pressed={!!data.savedCourses?.includes(t.id)}
+          aria-label={(data.savedCourses?.includes(t.id) ? "取消收藏 " : "收藏 ") + t.title}
+          onClick={() => update(d => toggleCourse(d, t.id))}><Icon name="star" size={20} /></button>}
         {own && (
           <div className="text-actions">
             <button className="icon-btn" onClick={() => setEditing(t)} aria-label="编辑">
@@ -155,7 +174,9 @@ export default function Texts({ store, go, openScene }: { store: Store; go: (t: 
                 onClick={() => {
                   update((d) => {
                     const texts = d.texts.filter((x) => x.id !== t.id);
-                    return { ...d, texts, currentId: d.currentId === t.id ? (texts[0]?.id ?? "") : d.currentId };
+                    return { ...d, texts, savedCourses: d.savedCourses?.filter(id => id !== t.id),
+                      recentCourses: d.recentCourses?.filter(id => id !== t.id),
+                      currentId: d.currentId === t.id ? (texts[0]?.id ?? "") : d.currentId };
                   });
                   setConfirmDelete(null);
                 }}
@@ -175,22 +196,40 @@ export default function Texts({ store, go, openScene }: { store: Store; go: (t: 
 
   const byId = new Map(data.texts.map((t) => [t.id, t]));
   const trackTexts = (tr: Track) => tr.texts.map((c) => byId.get(c.id)).filter((t): t is PracticeText => !!t);
-  const special = new Set([WORDS_TEXT_ID, MISTAKES_TEXT_ID]);
-  const term = query.trim().toLowerCase();
-  const filtering = !!term || !!stage || !!topic;
-  const matches = filtering ? data.texts.filter(t => {
-    if (special.has(t.id)) return false;
-    if (topic && !t.id.startsWith("workshop-" + topic.id + "-")) return false;
-    if (stage && (stage !== t.stage || !["work", "life", "fluency"].includes(t.track ?? ""))) return false;
-    if (!term) return true;
-    const track = TRACKS.find(tr => tr.id === t.track);
-    return [track?.name, t.title, t.body, t.focus].some(s => s?.toLowerCase().includes(term)) ||
-      t.items?.some(i => i.zh?.toLowerCase().includes(term));
-  }) : [];
-  const mine = data.texts.filter((t) => !t.builtin && !t.bank && !special.has(t.id));
+  const current = byId.get(data.currentId);
+  const term = query.trim();
+  const filtering = !!term || !!stage;
+  const matches = filtering ? findCourses(data.texts, term, stage) : [];
+  const mine = data.texts.filter(t => !t.builtin && !t.bank && regularCourse(t));
+  const listed = (ids: string[] = []) => ids.map(id => byId.get(id)).filter((t): t is PracticeText => !!t && regularCourse(t));
+  const saved = listed(data.savedCourses);
+  const recent = listed(data.recentCourses);
+  const inTopic = (id: string) => data.texts.filter(t => t.builtin && t.id.startsWith("workshop-" + id + "-"));
+  const general = data.texts.filter(t => t.track === "work" && !t.id.startsWith("workshop-"));
+  const activeList = topic ? inTopic(topic.id) : general;
+  const activeName = topic?.name ?? "职场通用";
+  const topicGroup = (name: string, rounds: number) => (
+    <section className="work-section">
+      <h2>{name}</h2>
+      <div className="work-grid">
+        {workTopics.filter(t => t.scene.turns.length === rounds).map(t => {
+          const list = inTopic(t.id);
+          const completed = list.filter(item => {
+            const p = progressOf(item);
+            return p.n > 0 && p.done === p.n;
+          }).length;
+          return <button key={t.id} onClick={() => { setTopicId(t.id); toTop(); }}>
+            <span>{t.name}</span>
+            <small>{completed ? "已通过 " + completed + "/" + list.length : list.length + " 课"}</small>
+            <Icon name="next" size={16} />
+          </button>;
+        })}
+      </div>
+    </section>
+  );
   const basics = data.texts.filter((t) => t.builtin && !t.track);
 
-  const isOpen = (id: string, texts: PracticeText[]) => open[id] ?? texts.some((t) => t.id === data.currentId);
+  const isOpen = (id: string, texts: PracticeText[]) => open[id] ?? (id === "mine" && texts.length > 0);
   const head = (id: string, name: string, desc: string, count: number, texts: PracticeText[]) => (
     <button className={`group-head${isOpen(id, texts) ? " open" : ""}`} onClick={() => setOpen({ ...open, [id]: !isOpen(id, texts) })}>
       <span>
@@ -268,36 +307,60 @@ export default function Texts({ store, go, openScene }: { store: Store; go: (t: 
         </button>
       </header>
 
-      <input className="course-search" type="search" aria-label="搜索课程" placeholder="搜中英文，例如 租金、budget"
-        value={query} onChange={e => setQuery(e.target.value)} />
-      <div className="modes" role="group" aria-label="课程难度">
+      <div className="course-find">
+        <Icon name="search" size={20} />
+        <input className="course-search" type="search" aria-label="搜索课程" placeholder="搜全部课程，如 贷款、董事会、budget"
+          value={query} onChange={e => { setQuery(e.target.value); setStage(0); setTopicId(""); }} />
+        {query && <button aria-label="清除搜索" onClick={clearFilters}><Icon name="close" size={18} /></button>}
+      </div>
+      {!filtering && !topicId && current && sentencesOf(current, data.settings.splitLong).length > 0 &&
+        <button className="course-continue" onClick={() => go("practice")}>
+          <span className="resume-icon"><Icon name="play" size={24} /></span>
+          <span><small>{Object.keys(current.best).length || current.pos ? "继续跟读" : "开始跟读"} · 第 {current.pos + 1} 句</small>
+            <b>{current.title}</b></span>
+          <Icon name="next" size={20} />
+        </button>}
+      {!term && <div className="modes course-tabs" role="group" aria-label="课程浏览">
+        {([["work","职场专题"],["all","全部分类"],["mine","我的跟读"]] as const).map(([id, name]) =>
+          <button key={id} aria-pressed={section === id} onClick={() => {
+            clearFilters(); setSection(id); toTop();
+          }}>{name}</button>)}
+      </div>}
+      {!term && section === "all" && <div className="modes" role="group" aria-label="课程难度">
         {["全部", "短语块", "完整句", "小段落"].map((name, i) =>
           <button key={name} aria-pressed={stage === i} onClick={() => setStage(i)}>{name}</button>)}
-      </div>
-      <div className="work-topics">
-        <label htmlFor="work-topic">职场专题</label>
-        <select id="work-topic" value={topicId} onChange={e => {
-          setTopicId(e.target.value);
-          setStage(0);
-          setQuery("");
-        }}>
-          <option value="">高管决策等 {workTopics.length} 个专题</option>
-          <optgroup label="高管决策与谈判">
-            {workTopics.filter(t => t.scene.turns.length === 3).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </optgroup>
-          <optgroup label="财务与日常管理">
-            {workTopics.filter(t => t.scene.turns.length === 2).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </optgroup>
-        </select>
-      </div>
+      </div>}
       {filtering ? <>
-        <p className="lead">{topic ? topic.focus + " " : stage ? "职场、生活和流利表达 · " : ""}找到 {matches.length} 篇</p>
+        <div className="course-found"><span>{term ? "全部课程" : "职场、生活和流利表达"} · {matches.length} 课</span>
+          <button onClick={clearFilters}>清除筛选</button>
+        </div>
+        {!matches.length && <p className="lead">没有找到匹配的课。试试更短的中文或英文关键词。</p>}
         <ul className="texts">{matches.map(renderText)}</ul>
-        {topic && <button className="btn primary wide work-scene" onClick={() => openScene("workshop-" + topic.id + "-2")}>
+      </> : section === "work" ? topicId ? <>
+        <div className="topic-heading">
+          <button onClick={() => { setTopicId(""); toTop(); }}><Icon name="prev" size={18} /> 全部专题</button>
+          <b>{activeName} · {activeList.length} 课</b>
+        </div>
+        {topic && <p className="lead">{topic.focus}</p>}
+        <ul className="texts">{activeList.map(renderText)}</ul>
+        {topic && <button className="btn ghost wide work-scene" onClick={() => openScene("workshop-" + topic.id + "-2")}>
           脱稿实战 · {topic.scene.name}
         </button>}
-        <button className="btn ghost wide" onClick={() => { setQuery(""); setStage(0); setTopicId(""); }}>清除筛选</button>
       </> : <>
+        {topicGroup("高管决策与谈判", 3)}
+        {topicGroup("财务与日常管理", 2)}
+        <button className="btn ghost wide work-scene" onClick={() => { setTopicId("general"); toTop(); }}>
+          职场通用 · 开会、电话、汇报等 {general.length} 课
+        </button>
+      </> : section === "mine" ? <>
+        <h2 className="section">收藏课程 <span>{saved.length} 课</span></h2>
+        {saved.length ? <ul className="texts">{saved.map(renderText)}</ul> :
+          <p className="lead">点课程或跟读页的星标，把常练的课放在这里。</p>}
+        {!!recent.length && <>
+          <h2 className="section">最近跟读</h2>
+          <ul className="texts">{recent.map(renderText)}</ul>
+        </>}
+        {groupView("mine", "我的文本", "自己添加的跟读内容", mine)}
       <section className="card today">
         <h2>今天练什么</h2>
         <button className="today-row" onClick={() => go("words")}>
@@ -354,8 +417,54 @@ export default function Texts({ store, go, openScene }: { store: Store; go: (t: 
         <p className="note">建议每天：新内容 15 分钟（先整篇连播听熟，再逐句跟读到 4 分）+ 复习 10 分钟 + 错句本 5 分钟。</p>
       </section>
 
+      <h2 className="section">
+        每周录音 <span>{readings.length ? `${readings.length} 段` : ""}</span>
+      </h2>
+      <p className="lead">在「流利连贯 · 每周录音」里用「整篇连读」录，自动保存在手机里。隔几周回听一次。</p>
+      {readingError && <p className="error">{readingError}</p>}
+      {readings.length > 0 && (
+        <ul className="readings">
+          {readings.map((r) => (
+            <li key={r.id}>
+              <span>
+                {new Date(r.date).toLocaleDateString()} · {r.grade} 分{r.wpm ? ` · ${r.wpm} 词/分钟` : ""}
+                <small>{r.title}</small>
+              </span>
+              <button
+                className={`icon-btn${playingReading === r.id ? " on" : ""}`}
+                aria-label="播放"
+                onClick={async () => {
+                  setReadingError("");
+                  setPlayingReading(r.id);
+                  try {
+                    await playSaved(r.id);
+                  } catch (e) {
+                    setReadingError(e instanceof Error ? e.message : String(e));
+                  }
+                  setPlayingReading(null);
+                }}
+              >
+                <Icon name="play" size={18} />
+              </button>
+              <button
+                className="icon-btn"
+                aria-label="删除"
+                onClick={async () => {
+                  if (!confirm("确认删除这段录音？")) return;
+                  try { await deleteSaved(r.id); } catch { setReadingError("录音删除失败，记录已保留"); return; }
+                  update((d) => ({ ...d, readings: d.readings.filter((x) => x.id !== r.id) }));
+                }}
+              >
+                <Icon name="trash" size={18} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      </> : <>
       {TRACKS.map(trackView)}
-      {groupView("mine", "我的文本", "你粘贴的课文、新闻、台词、雅思答案", mine)}
+      {groupView("basic", "基础练习", "日常、会议、旅行、雅思、难点发音（无中文）", basics)}
 
       <h2 className="section">
         雅思句库 <span>{bank ? `${bank.topics.reduce((a, t) => a + t.count, 0).toLocaleString()} 句 · 带中文` : ""}</span>
@@ -403,53 +512,6 @@ export default function Texts({ store, go, openScene }: { store: Store; go: (t: 
         </div>
       )}
 
-      <h2 className="section">
-        每周录音 <span>{readings.length ? `${readings.length} 段` : ""}</span>
-      </h2>
-      <p className="lead">在「流利连贯 · 每周录音」里用「整篇连读」录，自动保存在手机里。隔几周回听一次。</p>
-      {readingError && <p className="error">{readingError}</p>}
-      {readings.length > 0 && (
-        <ul className="readings">
-          {readings.map((r) => (
-            <li key={r.id}>
-              <span>
-                {new Date(r.date).toLocaleDateString()} · {r.grade} 分{r.wpm ? ` · ${r.wpm} 词/分钟` : ""}
-                <small>{r.title}</small>
-              </span>
-              <button
-                className={`icon-btn${playingReading === r.id ? " on" : ""}`}
-                aria-label="播放"
-                onClick={async () => {
-                  setReadingError("");
-                  setPlayingReading(r.id);
-                  try {
-                    await playSaved(r.id);
-                  } catch (e) {
-                    setReadingError(e instanceof Error ? e.message : String(e));
-                  }
-                  setPlayingReading(null);
-                }}
-              >
-                <Icon name="play" size={18} />
-              </button>
-              <button
-                className="icon-btn"
-                aria-label="删除"
-                onClick={async () => {
-                  if (!confirm("确认删除这段录音？")) return;
-                  try { await deleteSaved(r.id); } catch { setReadingError("录音删除失败，记录已保留"); return; }
-                  update((d) => ({ ...d, readings: d.readings.filter((x) => x.id !== r.id) }));
-                }}
-              >
-                <Icon name="trash" size={18} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <div className="spacer" />
-      {groupView("basic", "基础练习", "日常、会议、旅行、雅思、难点发音（无中文）", basics)}
       </>}
     </div>
   );

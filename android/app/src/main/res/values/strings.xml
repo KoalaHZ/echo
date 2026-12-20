@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Echo 职场实验版 3</string>
-    <string name="title_activity_main">Echo 职场实验版 3</string>
-    <string name="package_name">com.hz.echo.pronlab3</string>
-    <string name="custom_url_scheme">com.hz.echo.pronlab3</string>
+    <string name="app_name">Echo 跟读实验版 4</string>
+    <string name="title_activity_main">Echo 跟读实验版 4</string>
+    <string name="package_name">com.hz.echo.pronlab4</string>
+    <string name="custom_url_scheme">com.hz.echo.pronlab4</string>
 </resources>

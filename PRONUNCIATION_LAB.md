@@ -1,6 +1,14 @@
-# Echo 发音实验版 1.2.0-lab3
+# Echo 跟读实验版 1.2.0-lab4
 
-本分支从发布 1.1.31 兼容版所用的应用提交 `02b62b44d13e1f0314bd382af5fe610702b5c860` 创建。实验版包名为 `com.hz.echo.pronlab3`，独立安装，关闭 Android 自动备份。原版不受影响。请保留正式版及其数据，不要将实验版覆盖到正式版。不要把实验版签名、包名或构建参数带入生产发布。
+本分支从发布 1.1.31 兼容版所用的应用提交 `02b62b44d13e1f0314bd382af5fe610702b5c860` 创建。实验版包名为 `com.hz.echo.pronlab4`，独立安装，关闭 Android 自动备份。原版不受影响。请保留正式版及其数据，不要将实验版覆盖到正式版。不要把实验版签名、包名或构建参数带入生产发布。
+
+## 第四版的跟读与找课
+
+- 「课程」默认展示 20 个职场专题。在搜索框输入中英文关键词可跨专题找课，优先显示标题匹配的课程。「全部分类」保留原有分类。
+- 在课程列表或跟读页点星标，之后在「课程 → 我的跟读」查找收藏和最近练过的 8 门课。最近跟读从本版开始记录。撤销跟读结果时一并撤销这次最近跟读变更。
+- 本课自动跟读结束后，点「再来一遍」从第 1 句重新启动，保留之前的成绩。点麦克风仅重读最后一句。中途停止不会触发重练。
+- 独立包名和临时实验签名。保留旧版，在旧版「设置 → 本机备份」导出完整备份后，可在全新的第四版恢复。恢复会替换目标应用进度，备份含录音，请勿公开。
+- 构建后可运行 `CHROME_BIN=/path/to/chromium node scripts/check-shadowing.cjs` 检查跨专题搜索、收藏持久化、最近跟读、多句与单句重练、撤销和中途停止。
 
 ## 在手机上试用
 
@@ -47,7 +55,7 @@ npm run build
 npx --no-install cap sync android
 bash scripts/fetch_models.sh
 cd android
-ECHO_PLATFORM_RECEIVERS=true APP_VERSION_CODE=3 APP_VERSION_NAME=1.2.0-lab3 bash gradlew :app:assembleRelease
+ECHO_PLATFORM_RECEIVERS=true APP_VERSION_CODE=4 APP_VERSION_NAME=1.2.0-lab4 bash gradlew :app:assembleRelease
 ```
 
 输出为未签名构建。仅使用独立实验签名对测试包签名，验证 v1、v2、v3 以及 16 KiB 对齐。不要访问生产签名环境。声音缓存如已更新，请复核其内容和来源后更新摘要。

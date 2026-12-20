@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { recordCourse, regularCourse, toggleCourse } from "../lib/courseFinder";
 import { toneNames, toneTips } from "../content/tone";
 import type { Tab } from "../App";
 import { Icon } from "../Icon";
@@ -78,6 +79,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   const [replaying, setReplaying] = useState<"me" | null>(null);
   /** Auto shadowing (play → record → next) or whole-text playback, while running. */
   const [run, setRun] = useState<"auto" | "all" | null>(null);
+  const [finishedAuto, setFinishedAuto] = useState(false);
   const [readAll, setReadAll] = useState(false);
   const [showFocus, setShowFocus] = useState(true);
   const mode = listenMode();
@@ -118,6 +120,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   // New sentence: clear the last result; read it aloud, or carry on with auto shadowing.
   useEffect(() => {
     before.current = null;
+    setFinishedAuto(false);
     reveal(false);
     setHasRecording(false);
     setTake(undefined);
@@ -227,6 +230,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       let next: Data = {
         ...d,
         words: wordsMap,
+        recentCourses: regularCourse(text) ? recordCourse(d.recentCourses, textId) : d.recentCourses,
         days: { ...d.days, [day]: { attempts: ds.attempts + 1, accuracySum: ds.accuracySum + s.accuracy } },
         texts: d.texts.map((t) => {
           if (t.id !== textId) return t;
@@ -242,6 +246,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
 
   /** Record one attempt and score it. Resolves with null when cancelled or failed. */
   async function record(): Promise<Score | null> {
+    setFinishedAuto(false);
     setTake(undefined);
     const current = ++recordingId.current;
     await stopSpeaking();
@@ -294,6 +299,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
     stopRun();
     void stopSpeaking();
     before.current = null;
+    setFinishedAuto(false);
     if (take) session.undo(take);
     setTake(undefined);
     update(d => undoAttempt(d, prior));
@@ -338,12 +344,14 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       tries++;
       if (!s.passed && tries >= 3 && s.checks.length) {
         stopRun();
+        setFinishedAuto(isLast);
         setNotice("关键内容需要核对。可以回听、重试，或手动跳过。");
         return;
       }
       if (s.passed || tries >= 3) {
         if (isLast) {
           stopRun();
+          setFinishedAuto(true);
           setNotice(s.passed ? "本轮练习已结束，可回听核对。" : "已尝试三次，本句仍需复练。");
           return;
         }
@@ -354,6 +362,24 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       }
       await sleep(900);
     }
+  }
+
+  function repeatAuto() {
+    if (autoOn.current || !finishedAuto || run || phase !== "result") return;
+    setNotice("");
+    setScore(null);
+    setFinishedAuto(false);
+    before.current = null;
+    document.querySelector("main.screen")?.scrollTo(0, 0);
+    // A one-sentence course has no navigation effect to start the next run.
+    if (pos === 0) {
+      toggleAuto();
+      return;
+    }
+    stopRun();
+    autoOn.current = true;
+    setRun("auto");
+    goTo(0, true);
   }
 
   function toggleAuto() {
@@ -377,6 +403,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
     }
     setPhase("idle");
     setTake(undefined);
+    setFinishedAuto(false);
     autoOn.current = true;
     setRun("auto");
     autoCycle(++runId.current);
@@ -443,6 +470,11 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
             {text.bank ? `第 ${text.bank.batch} 组 · ` : ""}第 {pos + 1} / {sentences.length} 句 · {text.review && text.review.step <= 3 && text.review.due<=Date.now() ? "本轮通过 " + (text.round?.length ?? 0) : "已通过 " + done} 句
           </span>
         </button>
+        {regularCourse(text) && !text.bank && <button className="course-star"
+          aria-label={data.savedCourses?.includes(text.id) ? "取消收藏本课" : "收藏本课"}
+          aria-pressed={!!data.savedCourses?.includes(text.id)} onClick={() => update(d => toggleCourse(d, text.id))}>
+          <Icon name="star" size={21} />
+        </button>}
         <span className="accent-chip">{settings.accent === "en-US" ? "美音" : "英音"}</span>
       </header>
       <div className="modes" role="group" aria-label="练习模式">
@@ -648,6 +680,10 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       ) : null}
       <div className="dock">
         <div ref={setScoreSlot} />
+        {finishedAuto && !run && phase === "result" && isLast && !readAll &&
+          <button className="btn primary repeat-auto" onClick={repeatAuto}>
+            <Icon name="redo" size={20} /> 再来一遍 <span>从第 1 句自动跟读</span>
+          </button>}
         <div className="mic-row">
           <button className="round" onClick={() => goTo(pos - 1)} disabled={pos === 0} aria-label="上一句">
             <Icon name="prev" />
@@ -677,7 +713,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
             : isLast && text.bank && phase === "result"
               ? "这组练完了，点右边箭头换下一组 10 句"
               : phase === "result" || phase === "error"
-                ? "再练一次"
+                ? finishedAuto ? "点麦克风只重读这一句" : "再练一次"
                 : mode === "typed"
                   ? ""
                   : "点击跟读"}

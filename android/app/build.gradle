@@ -22,7 +22,7 @@ android {
     defaultConfig {
         applicationId "com.hz.echo"
         // Lab branch installs alongside Echo. Its data and signing identity stay separate.
-        applicationIdSuffix ".pronlab3"
+        applicationIdSuffix ".pronlab4"
         minSdkVersion (platformReceivers ? 33 : rootProject.ext.minSdkVersion)
         // An upgrade also requires a trusted signing certificate or supported rotation.
         versionCode((System.getenv("APP_VERSION_CODE") ?: "1").toInteger())

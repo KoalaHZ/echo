@@ -90,6 +90,8 @@ export interface SavedReading {
 }
 
 export interface Data {
+  savedCourses?: string[];
+  recentCourses?: string[];
   vocabulary?: import("./vocabulary").Plan;
   version: 1;
   settings: Settings;
@@ -340,6 +342,6 @@ export function undoAttempt(d: Data, prior: Data): Data {
       words[key] = { ...(words[key] ?? { word: w.word, seen: 0, miss: 0, last: w.last }), star: w.star };
     }
   }
-  return { ...d, words, days: prior.days, mistakes: prior.mistakes,
+  return { ...d, words, days: prior.days, mistakes: prior.mistakes, recentCourses: prior.recentCourses,
     texts: d.texts.map(t => t.id === previous.id ? previous : t) };
 }
