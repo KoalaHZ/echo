@@ -8,45 +8,11 @@ permissions:
 concurrency: echo-pronlab-preview
 env:
   LAB_SOURCE: ${{ github.sha }}
-  APK: Echo-PronLab-1.2.0-lab3.apk
-  TAG: pronlab-1.2.0-lab3
+  APK: Echo-PronLab-1.2.0-lab4.apk
+  TAG: pronlab-1.2.0-lab4
 
 jobs:
-  voices:
-    if: github.repository == 'KoalaHZ/echo' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [0, 1, 2, 3, 4, 5, 6, 7]
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '24'
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Render paired English examples
-        run: |
-          set -euo pipefail
-          npm ci --ignore-scripts --no-audit
-          node --import tsx scripts/workshop-voices.ts ${{ matrix.part }} > /tmp/workshop.json
-          mkdir workshop
-          bash scripts/render_lab_voices.sh /tmp/workshop.json workshop
-          test "$(find workshop -name '*.ogg' | wc -l)" = 126
-      - uses: actions/upload-artifact@v4
-        with:
-          name: voice-part-${{ matrix.part }}
-          path: workshop/
-          if-no-files-found: error
-          retention-days: 1
-
   build:
-    needs: voices
     if: github.repository == 'KoalaHZ/echo' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -65,11 +31,6 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: voice-part-*
-          path: voice-cache
-          merge-multiple: true
       - name: Test and prepare offline assets
         run: |
           set -euo pipefail
@@ -80,9 +41,17 @@ jobs:
           bash scripts/prepare_pronunciation.sh
           node --import tsx scripts/list_sentences.ts > /tmp/echo-lab-sentences.json
           mkdir -p voice-cache
-          curl -fsSL --retry 3 https://github.com/KoalaHZ/echo/releases/download/voice-cache/voices.tar -o /tmp/echo-lab-voices.tar
-          echo 'bb4111d5803102024b6f083be3bea3f1443160110db525b2228ed27a424bcf53  /tmp/echo-lab-voices.tar' | sha256sum -c -
-          tar xf /tmp/echo-lab-voices.tar -C voice-cache
+          curl -fsSL --retry 3 https://github.com/KoalaHZ/echo/releases/download/pronlab-1.2.0-lab3/Echo-PronLab-1.2.0-lab3.apk -o /tmp/echo-lab3.apk
+          echo 'c48e5f2192e30a7703e44e59175ae6dce8b7f59552d80dba5c7462783e9d489a  /tmp/echo-lab3.apk' | sha256sum -c -
+          python3 - <<'PY'
+          import pathlib, re, zipfile
+          with zipfile.ZipFile('/tmp/echo-lab3.apk') as z:
+              for name in z.namelist():
+                  if re.fullmatch(r'assets/public/voice/(us|gb)/[a-f0-9]{16}\.ogg', name):
+                      dest = pathlib.Path('voice-cache') / name.removeprefix('assets/public/voice/')
+                      dest.parent.mkdir(exist_ok=True)
+                      dest.write_bytes(z.read(name))
+          PY
           test "$(python3 scripts/render_voices.py --missing /tmp/echo-lab-sentences.json voice-cache)" = 0
           bash scripts/render_lab_voices.sh /tmp/echo-lab-sentences.json voice-cache
           python3 -c 'import json,glob; words={k for f in glob.glob("public/pronunciation/targets/*.json") for k in json.load(open(f))}; assert not set(json.load(open("/tmp/echo-lab-sentences.json"))) - words'
@@ -92,8 +61,8 @@ jobs:
       - name: Assemble isolated ARM64 application
         env:
           ECHO_PLATFORM_RECEIVERS: 'true'
-          APP_VERSION_CODE: '3'
-          APP_VERSION_NAME: 1.2.0-lab3
+          APP_VERSION_CODE: '4'
+          APP_VERSION_NAME: 1.2.0-lab4
         run: |
           set -euo pipefail
           cd android
@@ -106,7 +75,7 @@ jobs:
           export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
           src=android/app/build/outputs/apk/release/app-release-unsigned.apk
           aapt dump badging "$src" > identity
-          grep -F "package: name='com.hz.echo.pronlab3' versionCode='3' versionName='1.2.0-lab3'" identity
+          grep -F "package: name='com.hz.echo.pronlab4' versionCode='4' versionName='1.2.0-lab4'" identity
           grep -Fx "sdkVersion:'33'" identity
           grep -Fx "native-code: 'arm64-v8a'" identity
           aapt dump permissions "$src" > permissions
@@ -143,8 +112,8 @@ jobs:
         with:
           name: lab-signed
           path: |
-            Echo-PronLab-1.2.0-lab3.apk
-            Echo-PronLab-1.2.0-lab3.apk.sha256
+            Echo-PronLab-1.2.0-lab4.apk
+            Echo-PronLab-1.2.0-lab4.apk.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 3
@@ -165,7 +134,7 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum -c "$APK.sha256"
-          gh release create "$TAG" "$APK" "$APK.sha256" -R "$GITHUB_REPOSITORY" --target "$LAB_SOURCE" --prerelease --latest=false --title "Echo 职场实验版 1.2.0-lab3" --notes "Android 13 及以上，ARM64。单独安装，保留旧版。课程 → 职场专题新增 20 个专题、80 课、504 条英美音跟读内容。含高管决策与谈判三轮实战，委婉、平常、严厉三种表达。进度独立，可先从旧版设置导出完整备份，再在全新实验版设置里恢复。恢复会替换目标应用的学习记录。独立实验签名。请勿公开含个人录音的备份。"
+          gh release create "$TAG" "$APK" "$APK.sha256" -R "$GITHUB_REPOSITORY" --target "$LAB_SOURCE" --prerelease --latest=false --title "Echo 跟读实验版 1.2.0-lab4" --notes "Android 13 及以上，ARM64。课程页支持全局搜索、收藏、最近跟读和职场专题。自动跟读结束后点再来一遍，从本课第一句重新跟读。独立安装，与第三版共存。可在旧版设置导出完整备份，在全新第四版中恢复，恢复会替换目标应用原有学习进度。备份含录音，请勿公开。使用独立实验签名。"
           mkdir downloaded
           ( cd downloaded
             curl -fsSL --retry 5 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$APK" -o "$APK"
