@@ -31,7 +31,9 @@ export default function ReadAll({
   text,
   sentences,
   onClose,
+  sectionAction,
 }: {
+  sectionAction?: React.ReactNode;
   store: Store;
   text: PracticeText;
   sentences: string[];
@@ -272,6 +274,7 @@ export default function ReadAll({
         </form>
       ) : null}
       <div className="dock">
+        {phase==="result" && sectionAction && <div className="lesson-actions">{sectionAction}</div>}
         <div className="mic-row">
           <button className={`round${phase === "model" ? " go" : ""}`} onClick={model} disabled={phase === "listening" || phase === "processing"} aria-label="听示范">
             <Icon name={phase === "model" ? "stop" : "headphones"} />

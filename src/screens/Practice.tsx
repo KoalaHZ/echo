@@ -1,3 +1,4 @@
+import { lessonOrder, openNextLesson } from "../lib/lessonOrder";
 import { afterAttempt, lineCounts, courseCounts, savePhrase, updateWeak } from "../lib/drills";
 import { executiveTones, executiveTips } from "../content/executive";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -92,6 +93,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   /** Set when the next sentence change comes from a run, so autoplay must stay quiet. */
   const quietNav = useRef(false);
   const autoOn = useRef(false);
+  const autoNext = useRef(false);
   const lineCount = settings.lineRepeats ?? 1;
   const courseCount = settings.courseRepeats ?? 1;
   const lap = useRef(1);
@@ -163,6 +165,11 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
     setNotice("");
     if (first.current) {
       first.current = false;
+      return;
+    }
+    if (autoNext.current) {
+      autoNext.current = false;
+      startAuto(false);
       return;
     }
     if (quietNav.current) {
@@ -491,6 +498,39 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   const labels = executive ? executiveTones : toneNames;
   const tips = executive ? executiveTips : toneTips;
   const toneDrill = executive || text.builtin && text.id.startsWith("workshop-") && text.id.endsWith("-tone");
+  const order = lessonOrder(text);
+  const nextLesson = order?.next ? data.texts.find(t=>t.builtin && t.id===order.next) : undefined;
+  function moveOn(automatic:boolean) {
+    if (!order || run) return;
+    setReadAll(false);
+    stopRun();
+    recordingId.current++;
+    before.current = null;
+    quietNav.current = false;
+    void stopSpeaking();
+    void cancelListening();
+    if (!nextLesson) {
+      pending.courseGroup = order.group;
+      go("texts");
+      return;
+    }
+    document.querySelector("main.screen")?.scrollTo(0,0);
+    autoNext.current = automatic;
+    setPlaying(null);
+    setReplaying(null);
+    update(d=>openNextLesson(d,text.id));
+  }
+  const nextTitle = nextLesson?.title.split(" · ");
+  const nextName = nextTitle?.[nextLesson?.id.startsWith("workshop-") ? 1 : 0] ?? "";
+  const finishedSection = isLast && !run && !readAll && !configure &&
+    ((phase==="result" && !!score) || (phase==="idle" && sentences.every((_,i)=>gradeValue(text.best[i])>=4)));
+  const sectionAction = (automatic:boolean) => order && (
+    <button className="btn primary next-lesson" onClick={()=>moveOn(automatic)}
+      aria-label={nextLesson ? "下一节 " + nextName + (automatic ? " 自动跟读" : "") : "返回专题 " + order.group.name}>
+      <span><b>{nextLesson ? "下一节" : "返回专题"}</b>
+        <small>{nextLesson ? nextName : order.group.name}</small></span><Icon name="next" size={18}/>
+    </button>
+  );
   const canPause = run === "auto" && phase === "result" && !!take;
   const tokens = words(sentence);
   const display = score?.words ?? tokens.map((t) => ({ text: t, status: "plain" as const, heard: undefined }));
@@ -538,7 +578,8 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       </div>
       {!recall && text.focus && (
         <button className={`focus-tip${showFocus ? "" : " folded"}`} onClick={() => setShowFocus(!showFocus)}>
-          <b>要点</b> {showFocus ? text.focus : "点开看本篇练习要点"}
+          <b>要点</b> {showFocus ? executive && pos >= 5 ?
+            text.focus.split("。")[0]+"。 "+item?.zh?.split(" · ")[1] : text.focus : "点开看本篇练习要点"}
         </button>
       )}
       {toneDrill && phase !== "listening" && <>
@@ -547,7 +588,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
             disabled={!!run || phase === "processing"}
             onClick={() => { if (i !== pos % labels.length) goTo(pos - pos % labels.length + i); }}>{label}</button>)}
         </div>
-        <p className="tone-tip">{tips[pos % labels.length]}</p>
+        <p className="tone-tip"><b>第 {Math.floor(pos/labels.length)+1}/{sentences.length/labels.length} 组</b> · {tips[pos % labels.length]}</p>
       </>}
       <div className="progress">
         {sentences.map((_, i) => (
@@ -755,10 +796,12 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
           <span>第 {lap.current}/{courseCount || "∞"} 轮 · 第 {pos+1}/{sentences.length} 句 · 第 {attempt} 遍</span>
           <button onClick={toggleAuto}>结束循环</button>
         </div>}
-        {finishedAuto && !run && phase === "result" && isLast && !readAll &&
-          <button className="btn primary repeat-auto" onClick={repeatAuto}>
-            <Icon name="redo" size={20} /> 再来一遍 <span>从第 1 句自动跟读</span>
+        {finishedSection && (finishedAuto || order) && <div className="lesson-actions">
+          {finishedAuto && <button className={order ? "btn ghost repeat-auto" : "btn primary repeat-auto"} onClick={repeatAuto}>
+            <Icon name="redo" size={18} /> 再来一遍 {!order && <span>从第 1 句自动跟读</span>}
           </button>}
+          {sectionAction(finishedAuto)}
+        </div>}
         <div className="mic-row">
           <button className="round" onClick={() => goTo(pos - 1)} disabled={pos === 0} aria-label="上一句">
             <Icon name="prev" />
@@ -811,7 +854,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
           onClose={() => setSheet(null)}
         />
       )}
-      {readAll && <ReadAll store={store} text={text} sentences={sentences} onClose={() => setReadAll(false)} />}
+      {readAll && <ReadAll sectionAction={sectionAction(false)} store={store} text={text} sentences={sentences} onClose={() => setReadAll(false)} />}
     </div>
   );
 }

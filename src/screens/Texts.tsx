@@ -29,8 +29,8 @@ type Store = ReturnType<typeof useData>;
 
 export default function Texts({ store, go, openScene }: { store: Store; go: (t: Tab) => void; openScene: (id: string) => void }) {
   const { data, update } = store;
-  const [section, setSection] = useState<"work" | "all" | "mine">("work");
-  const [topicId, setTopicId] = useState("");
+  const [section, setSection] = useState<"work" | "all" | "mine">(pending.courseGroup?.section ?? "work");
+  const [topicId, setTopicId] = useState(pending.courseGroup?.section === "work" ? pending.courseGroup.id : "");
   const topic = workTopics.find(t => t.id === topicId);
   const [query, setQuery] = useState("");
   const [stage, setStage] = useState<number>(0);
@@ -40,7 +40,12 @@ export default function Texts({ store, go, openScene }: { store: Store; go: (t: 
   const [bankError, setBankError] = useState("");
   const [openTopic, setOpenTopic] = useState<BankTopic | null>(null);
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [open, setOpen] = useState<Record<string, boolean>>(pending.courseGroup?.section === "all" ? {[pending.courseGroup.id]:true} : {});
+  useEffect(() => {
+    const group = pending.courseGroup;
+    pending.courseGroup = undefined;
+    if (group?.section==="all") document.getElementById("group-"+group.id)?.scrollIntoView();
+  }, []);
   const [playingReading, setPlayingReading] = useState<string | null>(null);
   const [readingError, setReadingError] = useState("");
 
@@ -252,7 +257,7 @@ export default function Texts({ store, go, openScene }: { store: Store; go: (t: 
       return p.n > 0 && p.done >= p.n;
     }).length;
     return (
-      <section key={tr.id} className="group-block">
+      <section key={tr.id} id={"group-"+tr.id} className="group-block">
         {head(tr.id, tr.name, `${tr.desc}${finished ? ` · 已通过 ${finished}` : ""}`, texts.length, texts)}
         {isOpen(tr.id, texts) &&
           (tr.staged === false ? (
@@ -277,7 +282,7 @@ export default function Texts({ store, go, openScene }: { store: Store; go: (t: 
   };
 
   const groupView = (id: string, name: string, desc: string, texts: PracticeText[]) => (
-    <section key={id} className="group-block">
+    <section key={id} id={"group-"+id} className="group-block">
       {head(id, name, desc, texts.length, texts)}
       {isOpen(id, texts) &&
         (texts.length ? <ul className="texts">{texts.map(renderText)}</ul> : <p className="lead">还没有。点右上角"粘贴新文本"添加。</p>)}
@@ -345,7 +350,7 @@ export default function Texts({ store, go, openScene }: { store: Store; go: (t: 
           <button onClick={()=>{setTopicId("");toTop();}}><Icon name="prev" size={18}/> 全部专题</button>
           <b>高管五种语气 · 60 课</b>
         </div>
-        <p className="lead">同一个意思，练习委婉、日常、正式、坚定和严厉五种说法。</p>
+        <p className="lead">每节两轮，共 10 句。先表明立场，再跟进细节，每轮练习五种语气。</p>
         <div className="work-grid exec-grid">{executiveGroups.map(g=><button key={g.id}
           onClick={()=>{setTopicId("exec-"+g.id);toTop();}}>
           <span>{g.name}</span><small>{g.lessons.length} 课</small><Icon name="next" size={16}/>
@@ -428,7 +433,7 @@ export default function Texts({ store, go, openScene }: { store: Store; go: (t: 
           >
             <span>
               <b>每周录音</b>
-              <small>这周还没录，点这里直接开始（约 40 秒）</small>
+              <small>这周还没录，点这里开始练习（10 句）</small>
             </span>
             <em>本周</em>
           </button>

@@ -18,4 +18,4 @@ export function handleBack(): boolean {
 }
 
 /** Ask the practice screen to open whole-text reading for the current text (from the texts screen). */
-export const pending = { readAll: false };
+export const pending: {readAll:boolean; courseGroup?:import("./lessonOrder").LessonGroup} = { readAll:false };

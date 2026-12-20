@@ -234,3 +234,15 @@
 .drill-options .note { margin:14px 0; line-height:1.55; }
 .drill-config { scroll-margin-top:14px; }
 .practice .dock.configuring { position:static; }
+
+.lesson-actions { display:flex; gap:8px; padding:4px 6px 8px; align-items:stretch; }
+.lesson-actions .btn { margin:0; min-height:50px; height:auto; padding:5px 10px; }
+.lesson-actions .repeat-auto { flex:1; width:auto; }
+.lesson-actions .repeat-auto.ghost { flex:0 0 39%; color:var(--accent); background:var(--card); border-color:var(--accent); gap:5px; }
+.lesson-actions .next-lesson { flex:1; min-width:0; display:flex; align-items:center; justify-content:center; gap:10px; }
+.next-lesson span { display:grid; min-width:0; gap:2px; }
+.next-lesson small { display:block; color:#e2fff6; font-size:12px; font-weight:450; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.next-lesson svg { flex:none; }
+@media(max-width:360px) {
+  .lesson-actions .btn { font-size:14px; padding-inline:6px; }
+}

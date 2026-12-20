@@ -203,7 +203,8 @@ export function refreshBuiltins(stored: PracticeText[]): PracticeText[] {
     const b = byId.get(t.id);
     if (!b) continue; // retired built-in text
     seen.add(t.id);
-    const same = b.body === t.body;
+    // Appending to a built-in lesson preserves the original indices, including split samples.
+    const same = b.body === t.body || (!!t.body.trim() && b.body.startsWith(t.body + "\n"));
     out.push({ ...b, pos: same ? t.pos : 0, best: same ? t.best : {}, round: same ? t.round : undefined, review: same ? t.review : undefined, updated: t.updated });
   }
   // New texts are placed where they belong in the shipped order, before the user's own texts.
