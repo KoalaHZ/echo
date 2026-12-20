@@ -50,3 +50,141 @@ jobs:
           path: workshop/
           if-no-files-found: error
           retention-days: 1
+
+  build:
+    needs: voices
+    if: github.repository == 'KoalaHZ/echo' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.LAB_SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: voice-part-*
+          path: voice-cache
+          merge-multiple: true
+      - name: Test and prepare offline assets
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$LAB_SOURCE"
+          npm ci --ignore-scripts --no-audit
+          npm test
+          python3 -m pip install -q pronunciada==1.4.1
+          bash scripts/prepare_pronunciation.sh
+          node --import tsx scripts/list_sentences.ts > /tmp/echo-lab-sentences.json
+          test "$(find voice-cache -name '*.ogg' | wc -l)" = 600
+          curl -fsSL --retry 3 https://github.com/KoalaHZ/echo/releases/download/pronlab-1.2.0-lab4/Echo-PronLab-1.2.0-lab4.apk -o /tmp/echo-lab4.apk
+          echo '40d032c759f63df108be434cb4c29a8f618c0d5d357d66a34a70f6ac6a8510b1  /tmp/echo-lab4.apk' | sha256sum -c -
+          python3 - <<'PY'
+          import pathlib, re, zipfile
+          with zipfile.ZipFile('/tmp/echo-lab4.apk') as z:
+              for name in z.namelist():
+                  if re.fullmatch(r'assets/public/voice/(us|gb)/[a-f0-9]{16}\.ogg', name):
+                      dest = pathlib.Path('voice-cache') / name.removeprefix('assets/public/voice/')
+                      dest.parent.mkdir(exist_ok=True)
+                      dest.write_bytes(z.read(name))
+          PY
+          test "$(python3 scripts/render_voices.py --missing /tmp/echo-lab-sentences.json voice-cache)" = 0
+          bash scripts/render_lab_voices.sh /tmp/echo-lab-sentences.json voice-cache
+          python3 -c 'import json,glob; words={k for f in glob.glob("public/pronunciation/targets/*.json") for k in json.load(open(f))}; assert not set(json.load(open("/tmp/echo-lab-sentences.json"))) - words'
+          npm run build
+          npx --no-install cap sync android
+          bash scripts/fetch_models.sh
+      - name: Assemble isolated ARM64 application
+        env:
+          ECHO_PLATFORM_RECEIVERS: 'true'
+          APP_VERSION_CODE: '5'
+          APP_VERSION_NAME: 1.2.0-lab5
+        run: |
+          set -euo pipefail
+          cd android
+          bash gradlew -p recording-tests test --no-daemon
+          bash gradlew :app:assembleRelease --no-daemon
+      - name: Verify package and sign with a disposable lab-only certificate
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          src=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          aapt dump badging "$src" > identity
+          grep -F "package: name='com.hz.echo.pronlab5' versionCode='5' versionName='1.2.0-lab5'" identity
+          grep -Fx "sdkVersion:'33'" identity
+          grep -Fx "native-code: 'arm64-v8a'" identity
+          aapt dump permissions "$src" > permissions
+          ! grep -q DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION permissions || exit 1
+          grep -F "name='android.permission.RECORD_AUDIO'" permissions
+          python3 - "$src" <<'PY'
+          import json, sys, zipfile, pathlib
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names = z.namelist()
+              assert len(names) == len(set(names))
+              assert not any(n.endswith(('.p12','.jks','.keystore','.pem','.pk8')) for n in names)
+              assert sum(n.endswith('.ogg') for n in names) == 4028
+              assert z.getinfo('assets/models/asr/encoder.int8.onnx').file_size > 600000000
+              for p in pathlib.Path('dist').rglob('*'):
+                  if p.is_file():
+                      assert z.read('assets/public/' + str(p.relative_to('dist'))) == p.read_bytes()
+              assert sum(len(json.loads(z.read(n))) for n in names if n.startswith('assets/public/pronunciation/targets/') and n.endswith('.json')) == 16649
+          PY
+          zipalign -c -P 16 4 "$src"
+          (
+            umask 077
+            dir=$(mktemp -d)
+            trap 'rm -rf "$dir"' EXIT
+            export LAB_PASS=$(openssl rand -hex 32)
+            keytool -genkeypair -keystore "$dir/lab.p12" -storetype PKCS12 -alias lab -keyalg RSA -keysize 3072 -validity 3650 -dname 'CN=Echo Pronunciation Lab Test Only' -storepass:env LAB_PASS -noprompt
+            apksigner sign --ks "$dir/lab.p12" --ks-pass env:LAB_PASS --ks-key-alias lab --min-sdk-version 23 --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --out "$APK" "$src"
+          )
+          apksigner verify --verbose --min-sdk-version 23 --print-certs "$APK" > verified
+          for n in 1 2 3; do grep -E "^Verified using v$n scheme .*: true$" verified; done
+          apksigner verify "$APK"
+          zipalign -c -P 16 4 "$APK"
+          bash scripts/check_lab_upgrade.sh independent /tmp/echo-lab4.apk "$APK"
+          stat -c 'Signed APK size: %s' "$APK"
+          sha256sum "$APK" | tee "$APK.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lab-signed
+          path: |
+            Echo-PronLab-1.2.0-lab5.apk
+            Echo-PronLab-1.2.0-lab5.apk.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  preview:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: lab-signed
+      - name: Publish separate prerelease and verify anonymous download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum -c "$APK.sha256"
+          gh release create "$TAG" "$APK" "$APK.sha256" -R "$GITHUB_REPOSITORY" --target "$LAB_SOURCE" --prerelease --latest=false --title "Echo 跟读实验版 1.2.0-lab5" --notes "Android 13 及以上，ARM64。跟读设置支持每句重复、逐步隐藏提示和整课循环。课程 → 我的跟读可练薄弱句，收藏和分组练习个人表达。职场专题新增 60 门高管五种语气课程，含 300 句英美音示范。实验版 5 采用独立临时签名，与旧版共存。请保留旧版，从设置 → 本机备份导出备份后，在全新第五版恢复。恢复会替换目标应用进度。完整备份含录音且未加密，请勿公开。"
+          mkdir downloaded
+          ( cd downloaded
+            curl -fsSL --retry 5 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$APK" -o "$APK"
+            sha256sum -c "../$APK.sha256"
+          )
+          echo "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$APK"
