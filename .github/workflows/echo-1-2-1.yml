@@ -1,0 +1,64 @@
+name: Echo 1.2.1 unsigned production build
+on:
+  push:
+    branches: [codex/echo-1-2-1]
+    paths: ['.github/workflows/echo-1-2-1.yml']
+permissions:
+  contents: read
+concurrency: echo-production-121-build
+jobs:
+  voices:
+    if: github.repository == 'KoalaHZ/echo' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        id: clips
+        with:
+          path: workshop/
+          key: course-121-v1-${{ matrix.part }}-${{ hashFiles('scripts/list_sentences.ts','src/content/*.ts','src/samples.ts','scripts/render*') }}
+      - uses: actions/checkout@v5
+        if: steps.clips.outputs.cache-hit != 'true'
+        with:
+          persist-credentials: false
+          ref: 511739b17e6cc4ac532b17b3af34df859a62bfe8
+          path: previous-src
+          sparse-checkout: |
+            src
+            scripts
+      - name: Render paired English examples
+        if: steps.clips.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit
+          node --import tsx scripts/list_sentences.ts > /tmp/current.json
+          node --import tsx previous-src/scripts/list_sentences.ts > /tmp/old.json
+          python3 - "${{ matrix.part }}" <<'PY'
+          import sys,json
+          old = set(json.load(open('/tmp/old.json')))
+          added = [s for s in json.load(open('/tmp/current.json')) if s not in old]
+          assert len(added)==973
+          json.dump(added[int(sys.argv[1])::16],open('/tmp/workshop.json','w'))
+          PY
+          mkdir workshop
+          bash scripts/render_lab_voices.sh /tmp/workshop.json workshop
+          test "$(find workshop -name '*.ogg' | wc -l)" = "$(python3 -c 'import json;print(2*len(json.load(open("/tmp/workshop.json"))))')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-part-${{ matrix.part }}
+          path: workshop/
+          if-no-files-found: error
+          retention-days: 1
