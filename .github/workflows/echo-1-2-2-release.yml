@@ -1,0 +1,162 @@
+name: Echo 1.2.2 verified production release
+on:
+  push:
+    branches: ['codex/echo-cloud-release']
+    paths: ['.github/workflows/echo-1-2-1-release.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: echo-android-release
+  cancel-in-progress: false
+jobs:
+  check:
+    name: Sign, test installation and upgrade and publish Echo 1.2.2
+    if: github.repository == 'KoalaHZ/echo' && github.ref == 'refs/heads/codex/echo-cloud-release' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    environment: echo-signing-prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+    steps:
+      - name: Verify source run and pinned APK, without checking out application code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/KoalaHZ/echo/actions/runs/51737885915 | jq -e '.conclusion=="success" and .head_sha=="af13957bd23b89264ef3972e67fdee5469408b66"'
+          gh api repos/KoalaHZ/echo/actions/artifacts/17828964472/zip > build.zip
+          echo 'd76da41e5cf180331b4cf5e77928bac1cb2a0e1e4858366bd9911c2eabf07fc0  build.zip' | sha256sum -c -
+          unzip -p build.zip app-release-unsigned.apk > candidate.apk
+          echo '5482c885e5dfa4f24cd349e84c8c657567d04b1d42eec1fb3c6f64b8f49d0f6d  candidate.apk' | sha256sum -c -
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging candidate.apk > identity
+          grep -F "package: name='com.hz.echo' versionCode='34' versionName='1.2.2'" identity
+          grep -Fx "sdkVersion:'33'" identity
+          grep -Fx "native-code: 'arm64-v8a'" identity
+          if gh release view apk-1.2.2 -R KoalaHZ/echo >/dev/null 2>&1; then echo 'Tag already published'; exit 1; fi
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions candidate.apk > perms
+          if grep -q DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION perms; then exit 1; fi
+          grep -F "name='android.permission.RECORD_AUDIO'" perms
+      - name: Sign Echo 1.2.2 with the existing restricted production identity
+        env:
+          STORE_DATA: ${{ secrets.ECHO_STORE_B64 }}
+          KEY_PASS: ${{ secrets.ECHO_STORE_PASS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          keydir="$(mktemp -d)"
+          trap 'rm -f -- "$keydir/echo.p12"; rmdir -- "$keydir"' EXIT
+          test -n "$STORE_DATA" && test -n "$KEY_PASS" || exit 1
+          printf '%s' "$STORE_DATA" | base64 --decode > "$keydir/echo.p12"
+          unset STORE_DATA
+          expected=825de75b479919709a1295282521fc478efad6278b7745660dc69397f0c5f2a5
+          actual=$(keytool -exportcert -alias echo-v2 -keystore "$keydir/echo.p12" -storepass:env KEY_PASS | sha256sum | cut -d' ' -f1)
+          test "$actual" = "$expected"
+          # Force legacy JAR and v2 signatures in addition to v3. Manifest minSdk stays 33.
+          apksigner sign --min-sdk-version 23 \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false \
+            --ks "$keydir/echo.p12" --ks-key-alias echo-v2 --ks-pass env:KEY_PASS \
+            --v1-signer-name ECHO --out echo.apk candidate.apk
+          unset KEY_PASS
+          unzip -Z1 echo.apk > files.txt
+          for f in META-INF/ECHO.SF META-INF/ECHO.RSA META-INF/MANIFEST.MF; do
+            grep -Fx "$f" files.txt
+            unzip -p echo.apk "$f" > entry.bin
+            test -s entry.bin
+          done
+          apksigner verify --verbose --min-sdk-version 23 --max-sdk-version 36 echo.apk > all-schemes
+          for scheme in 1 2 3; do
+            grep -E "^Verified using v$scheme scheme .*: true$" all-schemes
+          done
+          for api in 23 24 28 33 36; do
+            apksigner verify --verbose --print-certs --min-sdk-version "$api" --max-sdk-version "$api" echo.apk > verified
+            grep -Fx 'Number of signers: 1' verified
+            grep -Fx "Signer #1 certificate SHA-256 digest: $expected" verified
+            echo "API $api verified"
+          done
+          zipalign -c -P 16 4 echo.apk
+          apksigner verify --verbose echo.apk
+          sha256sum echo.apk > echo.apk.sha256
+      - name: Android 16 clean install and the 1.2.1 upgrade path on a disposable emulator
+        run: |
+          set -euo pipefail
+          sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "emulator" "system-images;android-36;google_apis;x86_64"
+          apk="$(realpath echo.apk)"
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          cd "$(mktemp -d "$RUNNER_TEMP/echo-install.XXXXXXXX")"
+          mkdir -p avds
+          export ANDROID_AVD_HOME="$PWD/avds" ANDROID_SERIAL=emulator-5554
+          adb start-server
+          emulator -accel-check
+          printf 'no\n' | avdmanager create avd -n check -k 'system-images;android-36;google_apis;x86_64' --force
+          emulator -avd check -port 5554 -no-window -no-boot-anim -no-snapshot -no-audio -gpu swiftshader_indirect -no-metrics -partition-size 7168 >emulator.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          trap 'tail -20 emulator.log; adb devices' ERR
+          curl -fsSL --retry 4 --retry-all-errors https://github.com/KoalaHZ/echo/releases/download/apk-1.2.1/echo.apk -o prior.apk
+          echo '7f78cbb9bf8a5f317e76292f6e7899bfee79888a403aa9b0f7d17fb96c447a65  prior.apk' | sha256sum -c -
+          timeout 180 adb wait-for-device
+          timeout 250 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          adb shell wm dismiss-keyguard
+          adb -s emulator-5554 emu avd name | tr -d '\r' > avd-name
+          grep -Fx check avd-name
+          if adb shell pm list packages | tr -d '\r' | grep -Fx 'package:com.hz.echo'; then exit 1; fi
+          launch_echo() {
+            adb shell dumpsys package com.hz.echo > installed
+            grep -F "versionName=$1" installed
+            adb shell am start -W -n com.hz.echo/.MainActivity
+            sleep 8
+            adb shell pidof com.hz.echo || { adb logcat -d -s AndroidRuntime:E | tail -30; exit 1; }
+            adb shell am force-stop com.hz.echo
+          }
+          adb install --no-incremental "$apk"
+          launch_echo 1.2.2
+          echo 'PASS Android 16 fresh install and launch'
+          adb uninstall com.hz.echo
+          adb install --no-incremental "prior.apk"
+          launch_echo 1.2.1
+          adb shell pm list packages -U com.hz.echo > before.txt
+          adb install --no-incremental -r "$apk"
+          launch_echo 1.2.2
+          adb shell pm list packages -U com.hz.echo > after.txt
+          cmp before.txt after.txt
+          echo "PASS Android 16 1.2.1 -> 1.2.2 update and launch"
+      - name: Publish the production release and check the direct download anonymously
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export GH_REPO=KoalaHZ/echo
+          sha256sum -c echo.apk.sha256
+          cat echo.apk.sha256
+          stat -c 'Signed size: %s' echo.apk
+          cat > release.md <<'NOTES'
+          Echo 跟读 1.2.2 正式版 · Android 13 及以上，ARM64。手机下载 echo.apk 安装。
+
+          - 在跟读页从屏幕左右边缘向内滑（返回手势），回到当前课所在专题的章节列表，并自动定位到正在练的那一节，方便换节。
+          - 再滑一次回到全部专题；在课程首页再滑才退出 App。录音或播放中滑返回会先停止。
+          - 课程内容、示范录音和离线模型与 1.2.1 相同。
+          - 1.2.1 正式版用户请保留原应用，直接安装更新，记录保留。
+
+          [应用源代码与构建说明](https://github.com/KoalaHZ/echo/tree/af13957bd23b89264ef3972e67fdee5469408b66) · [构建记录](https://github.com/KoalaHZ/echo/actions/runs/51737885915)
+          NOTES
+          publish_echo() {
+            gh release create apk-1.2.2 echo.apk echo.apk.sha256 --target "$1" --latest --title 'Echo 1.2.2' --notes-file release.md
+          }
+          if ! publish_echo af13957bd23b89264ef3972e67fdee5469408b66 2>publish.err; then
+            cat publish.err
+            grep -Eq '403|Resource not accessible by integration' publish.err
+            if gh release view apk-1.2.2 >/dev/null 2>&1; then exit 1; fi
+            # A restricted workflow token may only tag the signing commit. The notes pin the source.
+            publish_echo "$GITHUB_SHA"
+          fi
+          gh release view apk-1.2.2 --json url,assets,isDraft,isPrerelease --jq '{url,isDraft,isPrerelease,assets:[.assets[]|{name,size,digest}]}'
+          mkdir downloaded
+          cd downloaded
+          url=https://github.com/KoalaHZ/echo/releases/download/apk-1.2.2/echo.apk
+          curl -fsSL --retry 6 --retry-all-errors "$url" -o echo.apk
+          curl -fsSL --retry 6 --retry-all-errors "$url.sha256" -o echo.apk.sha256
+          cmp echo.apk.sha256 ../echo.apk.sha256
+          sha256sum -c ../echo.apk.sha256
+          echo "$url"
