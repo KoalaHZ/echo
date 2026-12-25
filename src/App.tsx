@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { App as NativeApp } from "@capacitor/app";
-import { isNative, setEngine, setModelVoices } from "./lib/speech";
-import { handleBack } from "./lib/back";
+import { cancelListening, isNative, setEngine, setModelVoices, stopSpeaking } from "./lib/speech";
+import { handleBack, pending } from "./lib/back";
+import { lessonOrder } from "./lib/lessonOrder";
 import { useData } from "./lib/store";
 import Speaking from "./screens/Speaking";
 import Practice from "./screens/Practice";
@@ -33,14 +34,32 @@ export default function App() {
   setModelVoices(store.data.settings.modelVoice);
   const tabRef = useRef(tab);
   tabRef.current = tab;
+  const dataRef = useRef(store.data);
+  dataRef.current = store.data;
 
   useEffect(() => {
-    if (!isNative) return;
-    const sub = NativeApp.addListener("backButton", () => {
+    function back() {
       if (handleBack()) return;
-      if (tabRef.current !== "practice") setTab("practice");
-      else NativeApp.minimizeApp();
-    });
+      // Back from practice opens the course list of the current lesson, so another chapter is one tap away.
+      if (tabRef.current === "practice") {
+        void stopSpeaking();
+        void cancelListening();
+        const d = dataRef.current;
+        pending.courseGroup = lessonOrder(d.texts.find((t) => t.id === d.currentId))?.group;
+        setTab("texts");
+      } else if (tabRef.current === "texts") {
+        if (isNative) NativeApp.minimizeApp();
+      } else setTab("practice");
+    }
+    if (!isNative) {
+      // Browser preview: Escape stands in for the Android back gesture.
+      const key = (e: KeyboardEvent) => {
+        if (e.key === "Escape" && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) back();
+      };
+      addEventListener("keydown", key);
+      return () => removeEventListener("keydown", key);
+    }
+    const sub = NativeApp.addListener("backButton", back);
     return () => {
       sub.then((s) => s.remove());
     };

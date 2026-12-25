@@ -44,7 +44,11 @@ export default function Texts({ store, go, openScene }: { store: Store; go: (t: 
   useEffect(() => {
     const group = pending.courseGroup;
     pending.courseGroup = undefined;
-    if (group?.section==="all") document.getElementById("group-"+group.id)?.scrollIntoView();
+    if (!group) return;
+    // Show the current lesson in its course list; fall back to the course heading.
+    const cur = document.getElementById("course-" + data.currentId);
+    if (cur) cur.scrollIntoView({ block: "center" });
+    else if (group.section==="all") document.getElementById("group-"+group.id)?.scrollIntoView();
   }, []);
   const [playingReading, setPlayingReading] = useState<string | null>(null);
   const [readingError, setReadingError] = useState("");
@@ -156,7 +160,7 @@ export default function Texts({ store, go, openScene }: { store: Store; go: (t: 
     const { n, done } = progressOf(t);
     const own = !t.builtin && !t.bank;
     return (
-      <li key={t.id} className={t.id === data.currentId ? "cur" : ""}>
+      <li key={t.id} id={"course-" + t.id} className={t.id === data.currentId ? "cur" : ""}>
         <button className="text-main" onClick={() => choose(t.id)}>
           <span className="title">{t.title}</span>
           <span className="preview">{list[Math.min(t.pos, n - 1)] ?? ""}</span>
