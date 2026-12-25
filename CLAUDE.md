@@ -1,3 +1,7 @@
+@AGENTS.md
+
+本分支的小版本修复与发布请先读 [维护手册](docs/maintenance.md)。以下为历史架构笔记，早期的课数、包大小及发布方式以当前代码和维护手册为准。
+
 # Echo 跟读 — HZ 的英语跟读 App（Android）
 
 听句子 → 跟读 → 打分 0–5 → 标出要练的词。练习方式参考 vikonix/Mimora（MIT），但代码是独立重写的：Mimora 是需要 16 GB 内存的桌面 Python 程序，这里改用手机自带的语音引擎。

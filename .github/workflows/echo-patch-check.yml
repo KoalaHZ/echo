@@ -21,6 +21,7 @@ jobs:
           node-version: '24'
       - name: Check types, tests and Web build without APK or speech downloads
         run: |
+          python3 scripts/test-patch.py
           npm ci --ignore-scripts --no-audit
           npm test
           npm run build
