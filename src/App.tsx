@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { registerPlugin } from "@capacitor/core";
 import { App as NativeApp } from "@capacitor/app";
 import { cancelListening, isNative, setEngine, setModelVoices, stopSpeaking } from "./lib/speech";
 import { handleBack, pending } from "./lib/back";
@@ -21,8 +22,21 @@ const TABS: { id: Tab; label: string; icon: Parameters<typeof Icon>[0]["name"] }
   { id: "settings", label: "设置", icon: "sliders" },
 ];
 
+const display = registerPlugin<{ keepScreenOn(options: {enabled: boolean}): Promise<void> }>("EchoDisplay");
+
 export default function App() {
   const store = useData();
+  const keepScreenOn = store.data.settings.keepScreenOn !== false;
+  const [displayError, setDisplayError] = useState(false);
+  useEffect(() => {
+    if (!isNative) return;
+    let active = true;
+    display.keepScreenOn({ enabled: keepScreenOn }).then(
+      () => { if (active) setDisplayError(false); },
+      () => { if (active) setDisplayError(true); },
+    );
+    return () => { active = false; };
+  }, [keepScreenOn]);
   const [tab, setTab] = useState<Tab>("practice");
   const [lesson, setLesson] = useState<string>();
   function openScene(id: string) {
@@ -68,6 +82,7 @@ export default function App() {
   return (
     <div className="app">
       <main className="screen" key={tab}>
+        {displayError && tab === "settings" && <p role="alert" className="error">屏幕常亮设置未生效，请重新打开应用。</p>}
         {store.saveError && <p role="alert" className="error">{store.saveError}</p>}
         {tab === "practice" && <Practice store={store} go={setTab} />}
         {tab === "speaking" && <Speaking store={store} go={setTab} initialLesson={lesson} />}

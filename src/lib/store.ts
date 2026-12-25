@@ -23,6 +23,7 @@ export interface Settings {
   modelVoice: boolean;
   pronunciation?: boolean;
   quickStop?: boolean;
+  keepScreenOn?: boolean;
   lineRepeats?: number;
   courseRepeats?: number;
   fadePrompt?: boolean;
@@ -147,6 +148,7 @@ export const DEFAULT_SETTINGS: Settings = {
   modelVoice: true,
   pronunciation: true,
   quickStop: true,
+  keepScreenOn: true,
 };
 
 /** Every built-in text: the content tracks first, then the original small samples. */

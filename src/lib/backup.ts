@@ -39,6 +39,7 @@ export function validateData(d: unknown): asserts d is Data {
       (s.courseRepeats !== undefined && (!count(s.courseRepeats) || !courseCounts.includes(s.courseRepeats))) ||
       (s.fadePrompt !== undefined && typeof s.fadePrompt !== "boolean")) fail();
   if (!str(s.accent) || !str(s.engine) || !["en-US","en-GB"].includes(s.accent) || !["builtin","system"].includes(s.engine) ||
+      (s.keepScreenOn !== undefined && typeof s.keepScreenOn !== "boolean") ||
       (s.quickStop !== undefined && typeof s.quickStop !== "boolean") ||
       (s.pronunciation !== undefined && typeof s.pronunciation !== "boolean") ||
       !n(s.rate) || s.rate < 0.4 || s.rate > 2 ||

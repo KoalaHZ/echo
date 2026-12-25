@@ -15,9 +15,10 @@ const assert = require("node:assert/strict");
       window.androidBridge = {};
       window.calls = [];
       window.Capacitor = {
-        PluginHeaders: ["App","EchoSpeech"].map(name => ({ name, methods:
-          "addListener removeListener available stopSpeaking listen speak cancel prefetch".split(" ").map(name => ({ name, rtype:"promise" })) })),
+        PluginHeaders: [{ name:"EchoDisplay", methods:[{name:"keepScreenOn",rtype:"promise"}] }, ...["App","EchoSpeech"].map(name => ({ name, methods:
+          "addListener removeListener available stopSpeaking listen speak cancel prefetch".split(" ").map(name => ({ name, rtype:"promise" })) }))],
         nativePromise: async (_, method, opts) => {
+          if (method === "keepScreenOn") window.screenSetting = opts.enabled;
           if (method === "speak") window.calls.push(["play", opts.text]);
           if (method === "listen") {
             window.calls.push(["record", opts.prompt]);
@@ -114,6 +115,18 @@ const assert = require("node:assert/strict");
     await page.locator(".reading-clock").filter({hasText:"10:32"}).waitFor();
     assert.equal((await saved()).readingMs[day],632000);
     console.log("PASS daily threshold, whole-text addition, seven rows, small viewport and reload");
+    assert.equal(await page.evaluate(() => window.screenSetting), true);
+    await tab(5);
+    const display = page.getByRole("switch", {name:/屏幕常亮/});
+    await display.click();
+    await page.waitForFunction(() => window.screenSetting === false &&
+      JSON.parse(localStorage.getItem("echo-data-v1")).settings.keepScreenOn === false);
+    await page.reload();
+    await page.waitForFunction(() => window.screenSetting === false);
+    await tab(5);
+    await display.click();
+    await page.waitForFunction(() => window.screenSetting === true);
+    console.log("PASS screen-on default, opt-out, persistence and re-enable");
     assert.deepEqual(errors,[]);
     console.log("OK: automatic continuation, manual next, grades retained and topic boundary");
   } finally {

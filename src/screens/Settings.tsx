@@ -119,6 +119,12 @@ export default function SettingsScreen({ store }: { store: Store }) {
 
       <section className="group">
         {isNative && <Toggle
+          label="屏幕常亮"
+          hint="使用 Echo 时防止自动变暗或息屏。切到后台后恢复系统设置，开启时会更耗电。"
+          on={s.keepScreenOn !== false}
+          set={(v) => set("keepScreenOn", v)}
+        />}
+        {isNative && <Toggle
           label="单句快速停录"
           hint="内置引擎会按句长缩短等待。如果经常在句中停顿，关闭后可停顿约 1.8 秒。"
           on={s.quickStop !== false}
