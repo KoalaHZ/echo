@@ -3,7 +3,7 @@ name: Echo 1.2.2 verified production release
 on:
   push:
     branches: ['codex/echo-cloud-release']
-    paths: ['.github/workflows/echo-1-2-1-release.yml']
+    paths: ['.github/workflows/echo-1-2-2-release.yml']
 permissions:
   actions: read
   contents: write
@@ -136,9 +136,9 @@ jobs:
           Echo 跟读 1.2.2 正式版 · Android 13 及以上，ARM64。手机下载 echo.apk 安装。
 
           - 在跟读页从屏幕左右边缘向内滑（返回手势），回到当前课所在专题的章节列表，并自动定位到正在练的那一节，方便换节。
-          - 再滑一次回到全部专题；在课程首页再滑才退出 App。录音或播放中滑返回会先停止。
+          - 再滑一次回到全部专题，在课程首页再滑会将应用切到后台。返回时会停止当前的录音或播放。
           - 课程内容、示范录音和离线模型与 1.2.1 相同。
-          - 1.2.1 正式版用户请保留原应用，直接安装更新，记录保留。
+          - 使用 1.2.1 正式版的用户请先备份学习记录，保留原应用并直接安装更新。
 
           [应用源代码与构建说明](https://github.com/KoalaHZ/echo/tree/af13957bd23b89264ef3972e67fdee5469408b66) · [构建记录](https://github.com/KoalaHZ/echo/actions/runs/51737885915)
           NOTES
