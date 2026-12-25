@@ -1,4 +1,5 @@
 name: Echo 1.2.2 verified production release
+# Source: codex/echo-1-2-2 at af13957 (back gesture opens the current course list).
 on:
   push:
     branches: ['codex/echo-cloud-release']
