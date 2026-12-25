@@ -1,0 +1,33 @@
+.reading-clock, .reading-sheet { font-variant-numeric: tabular-nums; }
+.reading-clock { display:flex; flex:none; align-items:center; width:100%; gap:8px; min-height:38px; margin:6px 0 0;
+  padding:5px 9px; border-radius:12px; background:var(--card); color:var(--muted); font-size:12px; }
+.reading-clock:disabled { opacity:1; }
+.reading-clock b { color:var(--ink); font-size:13px; }
+.reading-level { padding:3px 7px; color:var(--accent); font-weight:650; background:var(--accent-soft); border-radius:8px; }
+.reading-clock span:nth-child(3) { margin-left:auto; }
+.practice .reading-clock + .modes { margin-top:7px; }
+.reading-sheet { max-height:88dvh; }
+.reading-sheet header, .reading-today, .reading-week, .reading-total { display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; }
+.reading-sheet h2 { font-size:21px; }
+.reading-today { margin:12px 0; font-size:14px; }
+.reading-today strong { font-size:23px; margin:0 4px; }
+.reading-today b,.reading-today small { color:var(--accent); }
+.reading-targets { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; font-size:12px; color:var(--muted); text-align:center; }
+.reading-targets>div>div,.reading-sheet li>div { border-radius:6px; height:7px; background:#e5eeeb; margin:5px 0; }
+.reading-sheet i { display:block; background:var(--accent); border-radius:inherit; height:100%; }
+.reading-week { margin-top:18px; border-top:1px solid var(--line); font-size:14px; padding:5px 0; }
+.reading-week button { display:grid; place-items:center; width:40px; height:40px; }
+.reading-total { font-size:13px; padding:0 6px; color:var(--muted); }
+.reading-total b { font-size:17px; color:var(--ink); }
+.reading-sheet ol { padding:0; margin:10px 0; }
+.reading-sheet li { display:grid; grid-template-columns:6em 1fr 5.2em 3.2em; gap:6px; align-items:center; padding:8px 6px; font-size:13px; }
+.reading-sheet li[aria-current] { background:var(--accent-soft); border-radius:9px; }
+.reading-sheet li small { color:var(--muted); }
+.reading-sheet li b,.reading-sheet li span:last-child { text-align:right; }
+.reading-sheet li span:last-child { color:var(--accent); font-size:12px; }
+@media(max-width:360px) {
+  .reading-clock { gap:4px; padding-inline:6px; font-size:11px; }
+  .reading-clock b { font-size:12px; }
+  .reading-sheet { padding-inline:12px; }
+  .reading-sheet li { gap:4px; font-size:12px; }
+}

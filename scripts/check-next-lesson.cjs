@@ -21,7 +21,7 @@ const assert = require("node:assert/strict");
           if (method === "speak") window.calls.push(["play", opts.text]);
           if (method === "listen") {
             window.calls.push(["record", opts.prompt]);
-            return {matches:[window.wrong ? "No deal." : opts.prompt], route:"builtin", lang:"en-US", takeId:String(window.calls.length)};
+            return {duration:window.sampleSeconds, matches:[window.wrong ? "No deal." : opts.prompt], route:"builtin", lang:"en-US", takeId:String(window.calls.length)};
           }
           return { available:true, lang:"en-US" };
         }
@@ -82,6 +82,38 @@ const assert = require("node:assert/strict");
     await page.waitForSelector(".texts li");
     assert.equal(await page.locator(".texts li").count(),4);
     assert.match(await page.locator(".texts").innerText(),/银行贷款议价/);
+    // Start just below the daily threshold, then add one take and a whole-text reading.
+    await prepare("workshop-bank-1",0);
+    await page.setViewportSize({ width:320, height:740 });
+    const day = await page.evaluate(() => {
+      const d=JSON.parse(localStorage.getItem("echo-data-v1"));
+      const key = new Date().toLocaleDateString("sv-SE");
+      d.readingMs = {[key]:599000};
+      localStorage.setItem("echo-data-v1",JSON.stringify(d));
+      return key;
+    });
+    await page.reload();
+    await page.locator(".reading-clock").filter({hasText:"09:59"}).waitFor();
+    await page.evaluate(() => window.sampleSeconds = 1.25);
+    await page.click(".mic");
+    await page.locator(".reading-clock").filter({hasText:"基本"}).waitFor();
+    assert.equal((await saved()).readingMs[day],600250);
+    await button("整篇连读").click();
+    await page.evaluate(() => window.sampleSeconds = 31.75);
+    await button("开始整篇连读").click();
+    const bar = page.locator(".readall .reading-clock");
+    await bar.filter({hasText:"10:32"}).waitFor();
+    await bar.click();
+    await page.locator(".reading-sheet").waitFor();
+    assert.equal(await page.locator(".reading-sheet li").count(),7);
+    assert.equal(await page.locator(".reading-sheet li[aria-current=date] b").innerText(),"10:32");
+    assert.equal(await page.locator(".reading-sheet").evaluate(el => el.scrollWidth <= el.clientWidth),true);
+    await button("关闭时长统计").click();
+    await button("返回逐句").click();
+    await page.reload();
+    await page.locator(".reading-clock").filter({hasText:"10:32"}).waitFor();
+    assert.equal((await saved()).readingMs[day],632000);
+    console.log("PASS daily threshold, whole-text addition, seven rows, small viewport and reload");
     assert.deepEqual(errors,[]);
     console.log("OK: automatic continuation, manual next, grades retained and topic boundary");
   } finally {

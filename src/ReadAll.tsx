@@ -2,6 +2,8 @@
  * Whole-text reading: read the full text in one go, get one score, words per minute and the
  * recording. The weekly check passage is saved automatically, so you can hear your progress.
  */
+import ReadingClock from "./ReadingClock";
+import { addReading } from "./lib/readingTime";
 import { useEffect, useRef, useState } from "react";
 import { onBack } from "./lib/back";
 import { Icon } from "./Icon";
@@ -40,6 +42,7 @@ export default function ReadAll({
   onClose: () => void;
 }) {
   const { data, update } = store;
+  const [speaking, setSpeaking] = useState<number>();
   const { settings } = data;
   const full = sentences.join(" ");
   const total = words(full).length;
@@ -142,17 +145,24 @@ export default function ReadAll({
     setScore(null);
     setError("");
     setPartial("");
+    setSpeaking(undefined);
     setPhase("listening");
     try {
       const heard = await listen(
         settings.accent,
         settings.preferOffline,
-        { onPartial: setPartial, onLevel: setLevel, onState: (s) => s === "processing" && setPhase("processing") },
+        { onPartial: setPartial, onLevel: setLevel, onState: (s) => {
+          if (run !== modelRun.current) return;
+          if (s === "speaking") setSpeaking(Date.now());
+          if (s === "processing") setPhase("processing");
+        } },
         text.title,
         Math.min(115, Math.max(30, Math.round(total * 0.75) + 15)),
       );
       if (run!==modelRun.current) return;
       setCanReplay(lastRoute?.route === "builtin");
+      const timing = lastRoute?.reading;
+      if (timing && hasSpeech(heard)) update(d => ({...d, readingMs:addReading(d.readingMs, timing)}));
       done(heard);
     } catch (e) {
       if (run!==modelRun.current) return;
@@ -195,6 +205,8 @@ export default function ReadAll({
           <Icon name="close" />
         </button>
       </header>
+      <ReadingClock days={data.readingMs} speaking={phase === "listening" ? speaking : undefined}
+        busy={phase === "listening" || phase === "processing" || phase === "model"} />
       <p className="lead">
         {weekly
           ? "内置引擎下，文本覆盖达到 80% 会自动保存每周录音。"

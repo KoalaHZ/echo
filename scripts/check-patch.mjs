@@ -2,12 +2,12 @@
 import { spawnSync } from "node:child_process";
 const suites = {
   M01: ["back", "lessonOrder", "courseFinder"],
-  M02: ["drills", "lessonOrder", "speaking"],
+  M02: ["readingTime", "drills", "lessonOrder", "speaking"],
   M03: ["content", "courseFinder", "lessonOrder"],
   M04: ["pronunciation", "prosody", "speaking"],
   M05: ["score", "pronunciation", "safety"],
   M06: ["dict", "vocabulary"],
-  M07: ["store", "safety", "lessonOrder"],
+  M07: ["readingTime", "store", "safety", "lessonOrder"],
 };
 const modules = process.argv.slice(2).map(s => s.toUpperCase());
 if (!modules.length || modules.some(id => !Object.hasOwn(suites, id))) {

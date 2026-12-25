@@ -1,6 +1,8 @@
 import { lessonOrder, openNextLesson } from "../lib/lessonOrder";
 import { afterAttempt, lineCounts, courseCounts, savePhrase, updateWeak } from "../lib/drills";
 import { executiveTones, executiveTips } from "../content/executive";
+import ReadingClock from "../ReadingClock";
+import { addReading } from "../lib/readingTime";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { recordCourse, regularCourse, toggleCourse } from "../lib/courseFinder";
 import { toneNames, toneTips } from "../content/tone";
@@ -49,6 +51,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export default function Practice({ store, go }: { store: Store; go: (t: Tab) => void }) {
   const { data, update } = store;
+  const [speaking, setSpeaking] = useState<number>();
   const { settings } = data;
   const latest = useRef(data);
   latest.current = data;
@@ -296,6 +299,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
     setPartial("");
     setError("");
     setLevel(0);
+    setSpeaking(undefined);
     setPhase("listening");
     try {
       const heard = await listen(
@@ -306,7 +310,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
           onLevel: x=>{if(current===recordingId.current) setLevel(x);},
           onState: (s) => {
             if (current !== recordingId.current) return;
-            if (s === "speaking") setPartial(previous => previous || "正在听…");
+            if (s === "speaking") { setSpeaking(Date.now()); setPartial(previous => previous || "正在听…"); }
             if (s === "processing") setPhase("processing");
           },
         },
@@ -314,6 +318,8 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       );
       if (current !== recordingId.current) return null;
       if (!hasSpeech(heard)) throw Error("没听清，请重新跟读。本次不计分。");
+      const timing = lastRoute?.reading;
+      if (timing) update(d => ({...d, readingMs:addReading(d.readingMs, timing)}));
       const s = finish(heard);
       setHasRecording(lastRoute?.route === "builtin");
       if (settings.pronunciation !== false && lastRoute?.route === "builtin" && lastRoute.takeId)
@@ -558,6 +564,8 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         </button>}
         <span className="accent-chip">{settings.accent === "en-US" ? "美音" : "英音"}</span>
       </header>
+      <ReadingClock days={data.readingMs} speaking={phase === "listening" ? speaking : undefined}
+        busy={phase === "listening" || phase === "processing" || !!run} />
       <div className="modes" role="group" aria-label="练习模式">
         {[false, true].map(hidden => (
           <button key={String(hidden)} aria-pressed={recall === hidden}

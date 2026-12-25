@@ -4,6 +4,7 @@
  * exists, otherwise typed input so the app can still be tried out.
  */
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
+import { readingSpan, type ReadingSpan } from "./readingTime";
 import { speakable } from "./text";
 import { hasModelVoice, loadModelVoices, playModelVoice, preloadModelVoice, stopModelVoice } from "./modelVoice";
 
@@ -123,7 +124,7 @@ export class ListenError extends Error {
 
 let webActive: WebRecognition | null = null;
 /** Which recognition route and accent actually worked last time (for the UI to explain fallbacks). */
-export let lastRoute: { route: string; lang: string; duration?: number; takeId?: string } | null = null;
+export let lastRoute: { reading?: ReadingSpan; route: string; lang: string; duration?: number; takeId?: string } | null = null;
 
 /** Listen once and return the best transcript ("" if nothing was heard). */
 export async function listen(
@@ -134,15 +135,25 @@ export async function listen(
   maxSeconds = 20,
   sentenceWords = 0,
 ): Promise<string> {
+  lastRoute = null;
   if (isNative) {
+    let start: number | undefined;
+    let end: number | undefined;
     const subs = await Promise.all([
       EchoSpeech.addListener("partial", (d) => h.onPartial?.(d.text)),
       EchoSpeech.addListener("level", (d) => h.onLevel?.(Math.max(0, Math.min(1, (d.rms + 2) / 12)))),
-      EchoSpeech.addListener("state", (d) => h.onState?.(d.state)),
+      EchoSpeech.addListener("state", (d) => {
+        if (d.state === "speaking") start ??= Date.now();
+        if (d.state === "processing") end ??= Date.now();
+        h.onState?.(d.state);
+      }),
     ]);
     try {
       const r = await EchoSpeech.listen({ lang, preferOffline, prompt, engine, maxSeconds, sentenceWords });
-      lastRoute = { route: r.route, lang: r.lang, duration: r.duration, takeId: r.takeId };
+      // Recorder duration excludes recognition work and most endpoint silence.
+      // Without audio length, require both speech events; never time an entire dialog.
+      const reading = readingSpan(start, end ?? (r.duration ? Date.now() : undefined), r.duration);
+      lastRoute = { reading, route: r.route, lang: r.lang, duration: r.duration, takeId: r.takeId };
       return r.matches[0] ?? "";
     } catch (e) {
       const err = e as { message?: string; code?: string };

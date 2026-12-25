@@ -1,4 +1,5 @@
 import { lineCounts, courseCounts } from "./drills";
+import { validKey } from "./readingTime";
 import type { Data } from "./store";
 
 const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -15,6 +16,8 @@ export function validateData(d: unknown): asserts d is Data {
   const fail = () => { throw Error("记录缺失或格式不符合，已停止恢复"); };
   if (!obj(d) || d.version !== 1 || !obj(d.settings) || !str(d.currentId) ||
       !Array.isArray(d.texts) || !d.texts.length || !Array.isArray(d.readings)) throw Error("数据格式不支持");
+  if (d.readingMs !== undefined && (!obj(d.readingMs) ||
+    !Object.entries(d.readingMs).every(([key, value]) => validKey(key) && count(value) && value <= 172800000))) fail();
   if (d.speaking !== undefined && !map(d.speaking, v =>
     obj(v) && count(v.tries) && typeof v.complete === "boolean" && n(v.date))) fail();
   if (d.vocabulary !== undefined) {
