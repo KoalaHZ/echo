@@ -284,17 +284,23 @@ const assert = require("node:assert/strict");
     const totalBefore=(await saved()).readingMs[day];
     await button("循环听").click();
     await page.selectOption(".passage-tools select","0.75");
-    await page.locator(".guide-line").last().click();
+    await page.setViewportSize({width:320,height:540});
+    await page.locator(".readall-text p").evaluate(el=>el.style.fontSize="22px");
+    // Enter on the final line, loop to the top and allow playback to advance without any user scrolling.
+    await page.locator(".guide-line").last().press("Enter");
     await page.waitForFunction(()=>window.calls.length>=2);
     assert.equal(await page.evaluate(()=>window.lastModel[1]),.75);
     assert.match((await page.evaluate(()=>window.calls[1]))[1],/Anyway/i);
-    await page.waitForFunction(()=>document.querySelector(".readall").scrollTop>0);
+    await page.waitForFunction(()=>window.calls.length>=4 && document.querySelector(".readall").scrollTop>0 &&
+      document.querySelector(".current-line").getBoundingClientRect().bottom <= document.querySelector(".readall .dock").getBoundingClientRect().top+1);
     await shot("guide-highlight");
     await button("听示范").click();
     const paused=await page.evaluate(()=>window.calls.slice(-1)[0][1]);
     await button("听示范").click();
     assert.equal(await page.evaluate(()=>window.calls.slice(-1)[0][1]),paused);
     await button("听示范").click();
+    await page.setViewportSize({width:320,height:740});
+    await page.locator(".readall-text p").evaluate(el=>el.style.removeProperty("font-size"));
     await button("循环听").click();
     await button("影子跟读").click();
     await button("听示范").click();
