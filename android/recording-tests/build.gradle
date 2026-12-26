@@ -15,6 +15,7 @@ sourceSets {
             srcDirs = ['../app/src/test/java']
             include 'com/hz/echo/RecordingArchiveTest.java'
             include 'com/hz/echo/SentenceEndpointTest.java'
+            include 'com/hz/echo/VoiceGateTest.java'
             include 'com/hz/echo/PlaybackVolumeTest.java'
         }
     }
