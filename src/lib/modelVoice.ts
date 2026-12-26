@@ -70,7 +70,7 @@ export async function playModelVoice(text: string, lang: string, rate: number, v
       if (context.state !== "running") {
         await Promise.race([context.resume(),new Promise<void>(resolve=>setTimeout(resolve,400))]);
         if (current!==a) return true;
-        if (context.state!=="running") return false;
+        if (String(context.state)!=="running") return false;
       }
       const curve = new Float32Array(4097);
       for(let i=0;i<curve.length;i++){

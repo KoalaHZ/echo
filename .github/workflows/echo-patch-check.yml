@@ -23,6 +23,7 @@ jobs:
         run: |
           python3 scripts/test-patch.py
           npm ci --ignore-scripts --no-audit
+          node scripts/check-patch.mjs M01 M02 M03 M04 M05 M06 M07
           npm test
           npm run build
       - name: Exercise back, course progress and next lesson in Chrome

@@ -16,12 +16,27 @@ const assert = require("node:assert/strict");
       window.calls = [];
       window.Capacitor = {
         PluginHeaders: [{ name:"EchoDisplay", methods:[{name:"keepScreenOn",rtype:"promise"}] }, ...["App","EchoSpeech"].map(name => ({ name, methods:
-          "addListener removeListener available stopSpeaking listen speak cancel prefetch".split(" ").map(name => ({ name, rtype:"promise" })) }))],
+          "addListener removeListener available stopSpeaking listen speak cancel stop prefetch playRecording".split(" ").map(name => ({ name, rtype:"promise" })) }))],
+        nativeCallback: (_,method,opts,cb)=>{
+          if(method==="addListener" && opts.eventName==="state")window.stateChanged=cb;
+          return "test-id";
+        },
         nativePromise: async (_, method, opts) => {
           if (method === "keepScreenOn") window.screenSetting = opts.enabled;
-          if (method === "speak") window.calls.push(["play", opts.text]);
+          if (method === "speak") {
+            window.calls.push(["play", opts.text]);
+            window.lastModel=[opts.volume,opts.rate];
+          }
+          if(method==="playRecording")window.calls.push(["take",opts.volume]);
+          if(method==="stop")window.finishShadow?.();
           if (method === "listen") {
             window.calls.push(["record", opts.prompt]);
+            if(opts.shadow){
+              if(window.rejectShadow)throw new Error("请连接耳机");
+              window.stateChanged({state:"ready"});
+              await new Promise(resolve=>window.finishShadow=resolve);
+              window.stateChanged({state:"processing"});
+            }
             return {duration:window.sampleSeconds, matches:[window.transcript || (window.wrong ? "No deal." : opts.prompt)], route:"builtin", lang:"en-US", takeId:String(window.calls.length)};
           }
           return { available:true, lang:"en-US" };
@@ -239,6 +254,82 @@ const assert = require("node:assert/strict");
     await display.click();
     await page.waitForFunction(() => window.screenSetting === true);
     console.log("PASS screen-on default, opt-out, persistence and re-enable");
+    await page.getByRole("slider",{name:"示范音量"}).press("ArrowRight");
+    await page.getByRole("slider",{name:"录音回放音量"}).press("ArrowLeft");
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem("echo-data-v1")).settings.replayVolume===95);
+    await shot("guide-volume");
+    await prepare("exec-funding-fee",1);
+    await button("商务重音练习").click();
+    const practice=page.locator(".focus-practice");
+    await practice.getByText("waive",{exact:true}).first().click();
+    assert.equal(await page.locator(".contrast-word").innerText(),"waive");
+    await practice.getByText("prepayment",{exact:true}).first().click();
+    assert.match(await practice.innerText(),/明确指提前还款/);
+    await fits(".sentence,.focus-practice,.tone-switch,.sentence-card");
+    await shot("guide-business");
+    await page.locator(".tone-switch button").first().click();
+    assert.equal(await page.locator(".contrast-word").count(),0);
+    await page.evaluate(()=>window.sampleSeconds=3);
+    await page.click(".mic");
+    await button("原声对比").click();
+    await page.waitForSelector(".compare-take:not(.active)");
+    const seq=await page.evaluate(()=>window.calls);
+    assert.deepEqual(seq.slice(-3).map(t=>t[0]),["play","take","play"]);
+    assert.equal(seq.at(-2)[1],95);
+    assert.equal(seq.at(-3)[1],seq.at(-1)[1]);
+    assert.equal(await page.evaluate(()=>window.lastModel[0]),105);
+    console.log("PASS independent persistent volume, selectable business focus, tone change, model/take/model");
+    await prepare("w1-closing",0);
+    await button("整篇连读").click();
+    const totalBefore=(await saved()).readingMs[day];
+    await button("循环听").click();
+    await page.selectOption(".passage-tools select","0.75");
+    await page.locator(".guide-line").last().click();
+    await page.waitForFunction(()=>window.calls.length>=2);
+    assert.equal(await page.evaluate(()=>window.lastModel[1]),.75);
+    assert.match((await page.evaluate(()=>window.calls[1]))[1],/Anyway/i);
+    await page.waitForFunction(()=>document.querySelector(".readall").scrollTop>0);
+    await shot("guide-highlight");
+    await button("听示范").click();
+    const paused=await page.evaluate(()=>window.calls.slice(-1)[0][1]);
+    await button("听示范").click();
+    assert.equal(await page.evaluate(()=>window.calls.slice(-1)[0][1]),paused);
+    await button("听示范").click();
+    await button("循环听").click();
+    await button("影子跟读").click();
+    await button("听示范").click();
+    await page.waitForSelector(".current-line");
+    await button("听示范").click();
+    await page.waitForTimeout(500);
+    assert.equal(await page.locator(".current-line").count(),0);
+    assert.equal((await saved()).readingMs[day],totalBefore);
+    await page.evaluate(()=>{window.rejectShadow=true;window.sampleSeconds=8;window.transcript="Anyway, I'd better get going."});
+    await button("开始整篇连读").click();
+    await page.locator(".readall .error").filter({hasText:"请连接耳机"}).waitFor();
+    assert.equal((await saved()).readingMs[day],totalBefore);
+    await page.evaluate(()=>window.rejectShadow=false);
+    await button("开始整篇连读").click();
+    await page.waitForSelector(".current-line");
+    assert.equal(await page.evaluate(()=>window.lastModel[1]),.85);
+    await page.waitForSelector(".readall-result");
+    await page.waitForFunction(([day,total])=>JSON.parse(localStorage.getItem("echo-data-v1")).readingMs[day]===total+8000,[day,totalBefore]);
+    const d=(await saved()).readingDetail[day];
+    assert.equal(d.shadows,1);assert.equal(d.shadow,8000);
+    await page.locator(".readall .compare-take").click();
+    await page.locator(".readall .compare-take.active").click();
+    const stopped=await page.evaluate(()=>window.calls.length);
+    await page.waitForTimeout(550);
+    assert.equal(await page.evaluate(()=>window.calls.length),stopped);
+    await page.locator(".readall .reading-clock").click();
+    await page.waitForSelector(".time-breakdown");
+    await fits(".time-breakdown,.reading-sheet");
+    await shot("guide-week");
+    await button("关闭时长统计").click();
+    await button("返回逐句").click();
+    console.log("PASS seek, speed, loop, scroll, resume, shadow rejection and recording, stop comparison, mode totals");
+    await tab(5);
+    await button("恢复默认音量").click();
+    await page.waitForFunction(()=>[...document.querySelectorAll(".level-setting input")].every(el=>el.value==="100"));
     assert.deepEqual(errors,[]);
     console.log("OK: automatic continuation, manual next, grades retained and topic boundary");
   } finally {
