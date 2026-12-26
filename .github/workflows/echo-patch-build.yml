@@ -1,4 +1,4 @@
-name: Echo 1.2.4 unsigned production build
+name: Echo 1.2.5 unsigned production build
 on:
   push:
     branches: ['codex/echo-maintenance']
@@ -34,9 +34,9 @@ jobs:
           python3 -m pip install -q pronunciada==1.4.1
           node --import tsx scripts/list_sentences.ts > /tmp/lines.json
           node --import tsx scripts/pronunciation-targets.ts > /tmp/targets.json
-          # 1.2.4 changes no lesson text: reuse the verified models, voices and pronunciation data of the signed 1.2.3 release.
-          curl -fsSL --retry 4 --retry-all-errors https://github.com/KoalaHZ/echo/releases/download/apk-1.2.3/echo.apk -o /tmp/preview.apk
-          echo 'b6c92ed09228ea4c0f171c6c8d62e74cd22c63641bfb0da61d8be2a0a0a21dbd  /tmp/preview.apk' | sha256sum -c -
+          # 1.2.5 changes no lesson text: reuse the verified models, voices and pronunciation data of the signed 1.2.4 release.
+          curl -fsSL --retry 4 --retry-all-errors https://github.com/KoalaHZ/echo/releases/download/apk-1.2.4/echo.apk -o /tmp/preview.apk
+          echo 'b3dd9415a666f60f0ec62e481962843705da8f78482dd666dfa4799d34e74777  /tmp/preview.apk' | sha256sum -c -
           python3 - <<'PY'
           import json, pathlib, shutil, zipfile
           P = pathlib.Path
@@ -60,16 +60,16 @@ jobs:
           test "$(find public/voice -name '*.ogg' | wc -l)" = 5974
           test "$(python3 scripts/render_voices.py --missing /tmp/lines.json public/voice)" = 0
           npm run build
-          # Confirm the guide and its final narrow-screen fix are present in the shipped bundle.
           grep -Fq 'guide-picker' dist/assets/*.css
-          grep -Fq '.oversize' dist/assets/*.css
+          grep -Fq 'current-line' dist/assets/*.css
+          grep -Fq 'passage-tools' dist/assets/*.css
           npx --no-install cap sync android
           bash scripts/fetch_models.sh
       - name: Assemble production ARM64 application
         env:
           ECHO_PLATFORM_RECEIVERS: 'true'
-          APP_VERSION_CODE: '36'
-          APP_VERSION_NAME: 1.2.4
+          APP_VERSION_CODE: '37'
+          APP_VERSION_NAME: 1.2.5
         run: |
           set -euo pipefail
           cd android
@@ -92,7 +92,7 @@ jobs:
           export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
           src=android/app/build/outputs/apk/release/app-release-unsigned.apk
           aapt dump badging "$src" > identity
-          grep -F "package: name='com.hz.echo' versionCode='36' versionName='1.2.4'" identity
+          grep -F "package: name='com.hz.echo' versionCode='37' versionName='1.2.5'" identity
           grep -Fx "sdkVersion:'33'" identity
           grep -Fx "native-code: 'arm64-v8a'" identity
           aapt dump permissions "$src" > permissions
@@ -119,7 +119,7 @@ jobs:
           sha256sum "$src"
       - uses: actions/upload-artifact@v4
         with:
-          name: echo-production-1.2.4-unsigned
+          name: echo-production-1.2.5-unsigned
           path: android/app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           compression-level: 0
