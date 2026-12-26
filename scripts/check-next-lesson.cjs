@@ -22,7 +22,7 @@ const assert = require("node:assert/strict");
           if (method === "speak") window.calls.push(["play", opts.text]);
           if (method === "listen") {
             window.calls.push(["record", opts.prompt]);
-            return {duration:window.sampleSeconds, matches:[window.wrong ? "No deal." : opts.prompt], route:"builtin", lang:"en-US", takeId:String(window.calls.length)};
+            return {duration:window.sampleSeconds, matches:[window.transcript || (window.wrong ? "No deal." : opts.prompt)], route:"builtin", lang:"en-US", takeId:String(window.calls.length)};
           }
           return { available:true, lang:"en-US" };
         }
@@ -51,6 +51,45 @@ const assert = require("node:assert/strict");
       await tab(1);
       assert.equal(await page.locator(".next-lesson").count(),0);
     }
+    // Recreate the actual score states. Checking only unscored text misses the layout collision.
+    const layoutFailures=[];
+    const verifyFlow=async sel=>{
+      const result=await page.locator(sel).evaluate(p=>{
+        const bounds=p.getBoundingClientRect();
+        const words=[...p.querySelectorAll(".w")].map(w=>w.getBoundingClientRect());
+        const ordered=words.every((w,i)=>!i || w.top>=words[i-1].bottom-3 ||
+          (Math.abs(w.top-words[i-1].top)<4 && w.left>=words[i-1].right-2));
+        return {width:p.clientWidth,total:p.scrollWidth,display:getComputedStyle(p).display,
+          fits:words.every(w=>w.left>=bounds.left-1 && w.right<=bounds.right+1),ordered};
+      });
+      if (!result.fits || !result.ordered || result.total>result.width+1 || result.display==="flex") layoutFailures.push([sel,result]);
+    };
+    for(const [pos,said] of [[5,"Sucks for your patience."],[9,"Will make up for the delay."]]){
+      await prepare("w1-sorry",pos);
+      await page.evaluate(s=>{window.transcript=s;window.sampleSeconds=2;},said);
+      await page.click(".mic");
+      await page.waitForSelector(".sentence .w small");
+      for (const width of [320,360,390,430]) {
+        await page.setViewportSize({width,height:width*2});
+        await verifyFlow(".sentence");
+        if(width===360)await shot("guide-scored-"+pos);
+      }
+    }
+    await prepare("w1-closing",0);
+    await button("整篇连读").click();
+    await page.evaluate(()=>{window.transcript=document.querySelector(".readall .guide-text").textContent;window.sampleSeconds=22});
+    await button("开始整篇连读").click();
+    await page.waitForSelector(".readall .readall-result");
+    assert.equal(await page.locator(".readall-text .w").count(),48);
+    for (const width of [320,360,390,430]) {
+      await page.setViewportSize({width,height:width*2});
+      await verifyFlow(".readall-text p");
+      if(width===360)await shot("guide-scored-passage");
+    }
+    await button("返回逐句").click();
+    console.log("Scored layout issues:",JSON.stringify(layoutFailures));
+    assert.deepEqual(layoutFailures,[]);
+    console.log("PASS both apology lines and 48-word closing at four widths");
     await prepare("w1-money",0);
     const select = async (scope, name) => {
       await page.click(scope+" .guide-picker");
