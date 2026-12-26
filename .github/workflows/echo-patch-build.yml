@@ -60,6 +60,9 @@ jobs:
           test "$(find public/voice -name '*.ogg' | wc -l)" = 5974
           test "$(python3 scripts/render_voices.py --missing /tmp/lines.json public/voice)" = 0
           npm run build
+          # Confirm the guide and its final narrow-screen fix are present in the shipped bundle.
+          grep -Fq 'guide-picker' dist/assets/*.css
+          grep -Fq '.oversize' dist/assets/*.css
           npx --no-install cap sync android
           bash scripts/fetch_models.sh
       - name: Assemble production ARM64 application
