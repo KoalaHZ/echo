@@ -92,7 +92,7 @@ export function GuidedLine({line,mode,score,offset=0,chunks,sounds,faded,onWord}
     const cue = cues[i];
     const chunk = mode!=="plain" && chunks?.includes(i);
     const hidden = faded && i%2===1;
-    const cls = ["w",item?.status ?? "plain",
+    const cls = ["w",word.length > 14 && "oversize",item?.status ?? "plain",
       chunk && (sounds?"target":"chunk"),
       chunk && chunks?.includes(i+1) && !cue?.pause && "chunk-join",
       cue?.focus && "stress",detail && cue?.weak && "weak",

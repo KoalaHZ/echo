@@ -70,7 +70,14 @@ const assert = require("node:assert/strict");
     await page.keyboard.press("Escape");
     await page.reload();
     await page.locator(".sentence.detail").waitFor();
-    await shot("guide-single");
+    // Intrinsic flex sizing must never break "comes" or "to" inside a chunk.
+    for (const width of [320,360,390,430]) {
+      await page.setViewportSize({width,height:width*2});
+      await fits(".sentence-card,.sentence,.sentence .w");
+      assert.equal(await page.locator(".sentence .w>span").evaluateAll(spans=>
+        spans.every(s=>s.getBoundingClientRect().height < 1.2*parseFloat(getComputedStyle(s).lineHeight))),true);
+      if (width===390) await shot("guide-single");
+    }
     await button("整篇连读").click();
     assert.deepEqual(await hints(".guide-line:first-child"),one);
     assert.equal(await page.locator(".readall [aria-label='听示范']").count(),1);

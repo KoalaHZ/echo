@@ -43,8 +43,15 @@ dialog.guide-sheet {
 .readall .guide-text .wwrap { vertical-align:baseline; align-items:baseline; }
 .readall .guide-text .w { margin:0; padding:0; line-height:1.8; }
 .sentence.guide-text .w { margin-inline:0; padding-inline:.04em; }
-.sentence.guide-text .chunk-join { padding-right:.14em; margin-right:-.14em; }
-.sentence.guide-text .wwrap:has(.chunk-join) + .wwrap .w.chunk { padding-left:.14em; margin-left:-.14em; }
+/* Keep English words intact. The legacy chunk rules use negative margins,
+   which can reduce a flex button below its intrinsic word width. */
+.sentence.guide-text .wwrap .w.chunk,
+.sentence.guide-text .wwrap:has(.chunk-join) + .wwrap .w.chunk {
+  padding-inline:.045em; margin-inline:0; border-radius:4px;
+}
+.sentence.guide-text .w { flex:none; width:max-content; }
+.guide-text .w:not(.oversize)>span { white-space:nowrap; }
+.guide-text .w.oversize { overflow-wrap:anywhere; }
 .guide-text .wwrap:has(.link) { margin-right:-.16em; }
 .guide-text .wwrap:has(.pause) { margin-right:.04em; }
 .guide-text .wwrap:has(.intonation) { margin-right:.1em; }
