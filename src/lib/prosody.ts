@@ -79,7 +79,9 @@ export function annotate(display: string[]): Mark[] {
   let start = 0;
   for (let i = 0; i < n; i++) {
     if (marks[i].pause || i === n - 1) {
+      // Prefer a content word to a final, punctuated function word ("send it.").
       for (let j = i; j >= start; j--) {
+        if (j === i && WEAK.has(words[j]) && words.slice(start,i).some(w=>w && !WEAK.has(w))) continue;
         if (!marks[j].weak && words[j]) {
           marks[j].focus = true;
           break;
@@ -125,16 +127,17 @@ export function sentenceCues(sentence:string): Cue[] {
   const cues: Cue[] = annotate(tokens);
   const keys = tokens.map(bare);
   const teaching = emphasis.get(keys.join(" "));
-  let start = 0;
+  let sentenceStart = 0;
   cues.forEach((cue,i) => {
     if (teaching) cue.focus = teaching.includes(keys[i]);
+    else if (keys[i] === "not" || /n't$/.test(keys[i])) cue.focus = true;
     if (cue.focus) cue.weak = false;
     if (cue.pause || i === tokens.length-1) {
       const question = /\?["”’')]*$/.test(tokens[i]);
-      const yesNo = /^(am|is|are|was|were|do|does|did|can|could|will|would|should|shall|may|might|have|has|had)$/.test(keys[start]);
-      if (question) cue.tone = yesNo && !keys.slice(start,i).includes("or") ? "↗" : "↘";
+      const yesNo = /^(am|is|are|was|were|do|does|did|can|could|will|would|should|shall|may|might|have|has|had)$/.test(keys[sentenceStart]);
+      if (question) cue.tone = yesNo && !keys.slice(sentenceStart,i).includes("or") ? "↗" : "↘";
       else if (/[.!]["”’')]*$/.test(tokens[i])) cue.tone = "↘";
-      start = i+1;
+      if (cue.tone) sentenceStart = i+1;
     }
   });
   return cues;

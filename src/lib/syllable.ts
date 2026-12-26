@@ -18,7 +18,7 @@ REConcile ecoNOMic eCONomy eQUIPment MORNing EVening afterNOON
 imPORtant imPORtance inFORMED MEETing MEETings WEEKly DAIly beCAUSE aGAIN
 reQUEST reQUESTS reQUIRE reQUIRED reQUIREment reQUIREments unTIL withOUT
 proPOSal proPOSals neGOtiate negotiAtion negotiAtions corRECT corRECTly
-INvoice INvoices OVertime SCHEDule SCHEDuled SCHEDuling EVery EVeryone EVerything
+INvoice INvoices Overtime SCHEDule SCHEDuled SCHEDuling EVery EVeryone EVerything
 possiBILity POSsible imPACTful SPOken ENGlish SENtence SENtences PRACtice
 LITtle WRITten SEParately FInal reVISED GOing TRIal HIGHer oRIGinal valuAtion BUSiness asSUMPtions WEDnesday
 PERson Email reMAINing proPOSED LOWer LIcence SINgle reconciliAtion TAble FOREcast HAPpened imMEdiately SOMEthing
@@ -29,7 +29,7 @@ NARrower TItle REAson FORmulas emPLOYee APples LOVEly NOOdles SOMEtimes TRAVel f
 CLOSEly SOMEtime reCEIVED CHECKlist PERsonal PROcessed unMATCHED comMITted reQUESTed SETtlement inCLUDing unexPLAINED
 BOTtleneck REACHes LIKEly MILEstone proMOtional VERbal exPLAINED anNOUNCEment PARcel ORdered SOMEwhere yourSELVES
 CAREfully downSTAIRS reCORded overSEAS priORitise anyMORE acCRUal disCUSSED reFURbishment unCHANGED MODelled BENCHmark
-arRANGEment upSTAIRS comPLETed unSIGNED STAble reLEASED deFERRED PAYout conDItional reOPEN disCUSsions proTECted
+arRANGEment upSTAIRS comPLETed unSIGNED STAble reLEASED deFERRED PAYout conDItional reOpen disCUSsions proTECted
 susPENDing CIRculated elseWHERE fluctuAtions ratioNALE reLATing unsatisFACtory LIcensing SETtled unreSOLVED subMITted
 exTERnally DOing reLAXing GARdens deLIVered FLOWers eLEVen STRESSful HOMEtown TRYing SUDden NOticed TOWer LONEly
 diVERGED eTERnal TWINkle DUMPty TOtally DIFferently reconciliAtions unAUdited GENtle MIDdle SAMples unreDACted
@@ -39,20 +39,20 @@ RIval reTURNing imPROVED exPErienced BORrowing punctuALity NORmal USEful NORmali
 reSUMing BALances comMITting RIvals nonCORE SAFEguard COSTed atTRACting BUYers SOLEly reLAtionships deCLARED disCLOSED
 AUthorising HIGHlighting unTRACKED nonreCURring comPARing reasSURE exPLICitly beYOND reQUESTing asSESSED suppleMENtal
 reTURNED deDUCTing reDUCED alTERnatively asSUMing transFERRED ISsuing LOWest reJECTing adJOURNing exCHANGED
-reOPENing unsupPORted disPATCHED remediAtion reVISing unCHECKED emPLOYees PRIvately reNEWing rePAIRED OUTlining
+reOpening unsupPORted disPATCHED remediAtion reVISing unCHECKED emPLOYees PRIvately reNEWing rePAIRED OUTlining
 reSPONDing interRUPTing PRESsured exTERnal disCLOSing reMOVED MAYbe TAKEaway TEMperature AIRcon deCLINED PREschools
 LAbel supPOSED rePLACEment COVered TRAVelling CENtimetres STAYing inDOORS LATEly EVEnings RECipe reSTARTed TYPical
-SIGnal RECipes PERsonally conVINCED aCHIEVEment conDENSED proFESsional HOPEfully TEACHes creAted PUBlished COLleagues
+SIGnal RECipes PERsonally conVINCED aCHIEVEment conDENSED proFESsional HOPEfully TEACHes creATed PUBlished COLleagues
 LISten reLAXED BOTtles LAPtop HOUses reCOVering situAtion sevenTEEN sixTEEN exCLUDing SAYing SOMEwhat PLEAsant
 Equalling CHERishing acQUIRing COLleague disCERNing comMENCED LIStening Iron aCHIEVED enTHUsiasm FRITtered
 deLIBerately SIMpler comPLETEly GLISters WHISpered BLOWing FLOWer Eden CHILLest WRINkled RHYthm MOVEment WANdered
 GOLden unBROKE FROzen TRAVeler TRODden KNOWing TRAVeled HEAVen comPLEXion unTRIMMED GLOWing TOWel CUDdle CAREful CIRcle
 NOOdle GATHered outSTANDing underSTAND underSTANDing exACT exACTly exAMple beTWEEN colLATeral reSPOND
 inSTEAD reSPONsible inSPECtion inSPECT inSTALLation throughOUT inSTALment inSTALments reSTATE
-inVESTors reinSTATed perSPECtive disCREtion disCREtionary unSTAble reSTORE whenEVer SUBlet HANDover
-reLIable unABLE reasSIGNing upDATED reVISit comPLIance reNEWal deLAYing conSISTent reFUNDable
+inVESTors reinSTATed perSPECtive disCREtion disCREtionary unSTAble reSTORE whenEVer subLET HANDover
+reLIable unABLE reasSIGNing upDATed reVISit comPLIance reNEWal deLAYing conSISTent reFUNDable
 SEVen inVOLVED ANy ANything Even EVidence ENter ANalysts EVer AVerage ANyway ANytime ANywhere ELephant
-MINimum DOCuments MANager LIMit FINish PROFit VISit CREDit REFerence VERify VERified
+VOLume METHod LIMits FRONTline MINimum DOCuments MANager LIMit FINish PROFit VISit CREDit REFerence VERify VERified
 `;
 const known = new Map(examples.trim().split(/\s+/).map(sample => {
   const match = /[A-Z]+/.exec(sample)!;

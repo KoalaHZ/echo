@@ -60,6 +60,8 @@ test("each sentence has its own focus and boundary in the passage", () => {
   assert.equal(whole.at(-1)?.tone,"↘");
   assert.equal(whole[2].focus,true);
   assert.deepEqual(whole.slice(0,6),sentenceCues(lines[0]));
+  assert.equal(sentenceCues("Please check it.")[1].focus,true);
+  assert.equal(sentenceCues("Can we approve this before the meeting starts?").at(-1)?.tone,"↗");
   assert.equal(sentenceCues("What do we need?").at(-1)?.tone,"↘");
   assert.equal(sentenceCues("We need a plan before we sign.")[3].pause,true);
   assert.equal(sentenceCues("The person preparing a payment must not approve the same transaction.")[6].focus,true);

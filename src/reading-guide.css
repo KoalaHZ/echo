@@ -41,8 +41,14 @@ dialog.guide-sheet {
 .guide-text .link { margin:0 -.12em; color:#3367bd; }
 .guide-text .pause { margin:0 .18em; color:#587677; }
 .readall .guide-text .wwrap { vertical-align:baseline; align-items:baseline; }
-.readall .guide-text .w { margin:0 .1em; padding:0 .045em; line-height:1.8; }
-.guide-line+.guide-line::before { content:" "; }
+.readall .guide-text .w { margin:0; padding:0; line-height:1.8; }
+.sentence.guide-text .w { margin-inline:0; padding-inline:.04em; }
+.sentence.guide-text .chunk-join { padding-right:.14em; margin-right:-.14em; }
+.sentence.guide-text .wwrap:has(.chunk-join) + .wwrap .w.chunk { padding-left:.14em; margin-left:-.14em; }
+.guide-text .wwrap:has(.link) { margin-right:-.16em; }
+.guide-text .wwrap:has(.pause) { margin-right:.04em; }
+.guide-text .wwrap:has(.intonation) { margin-right:.1em; }
+.guide-text .wwrap:has(.link,.pause,.intonation) { max-width:calc(100% - 1em); }
 .readall .readall-text { padding:14px; }
 @media(max-width:360px) {
   .practice .ph { gap:5px; }

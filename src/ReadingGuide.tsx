@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { onBack } from "./lib/back";
 import { stressLookup } from "./lib/dict";
 import { guideMode, sentenceCues } from "./lib/prosody";
@@ -51,7 +51,7 @@ export function useGuide(store:Store, score:Score|null, busy:boolean) {
       <div>
         <header><h2>朗读标记</h2><button className="icon-btn" aria-label="关闭标记设置" onClick={()=>setOpen(false)}><Icon name="close"/></button></header>
         <div className="guide-example">
-          <p lang="en">Could you <strong>waive</strong> the pre<span className="syllable">pay</span>ment fee? ↗</p>
+          <p lang="en">Could you <strong>waive</strong> the <strong>pre<span className="syllable">pay</span>ment</strong> fee? ↗</p>
           <b>粗体</b> 重读词　<span className="syllable">金线</span> 词内重音　浅色 轻读<br/>
           ‿ 连读　/ 停顿　↗ 升调　↘ 降调
         </div>
@@ -100,13 +100,13 @@ export function GuidedLine({line,mode,score,offset=0,chunks,sounds,faded,onWord}
     const [a,b,c] = detail && !hidden ? syllable(word,ipa(word)) : [word,"",""];
     const content = <span>{hidden ? "____" : b ? <>{a}<span className="syllable">{b}</span>{c}</> : word}</span>;
     const title = item?.heard ? "听成了："+item.heard : undefined;
-    return <span className="wwrap" key={i}>
+    return <Fragment key={i}>{i>0 && " "}<span className="wwrap">
       {onWord ? <button className={cls} onClick={()=>onWord(word,scored?.heard)} title={title}>
         {content}{item?.heard && <small>{item.heard}</small>}
       </button> : <span className={cls} title={title}>{content}</span>}
       {cue?.link && <i aria-hidden="true" className="link">‿</i>}
       {detail && cue?.tone && <i aria-hidden="true" className="intonation">{cue.tone}</i>}
       {cue?.pause && <i aria-hidden="true" className="pause">/</i>}
-    </span>;
+    </span></Fragment>;
   })}</>;
 }

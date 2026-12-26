@@ -223,7 +223,7 @@ export default function ReadAll({
             const start=offset;
             offset+=words(line).length;
             return <span className="guide-line" key={i}>
-              <GuidedLine line={line} mode={guide.mode} score={score} offset={start}/>
+              {i>0 && " "}<GuidedLine line={line} mode={guide.mode} score={score} offset={start}/>
             </span>;
           })}
         </p>

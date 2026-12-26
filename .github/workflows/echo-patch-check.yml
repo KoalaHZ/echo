@@ -32,6 +32,8 @@ jobs:
           CHROME_BIN="$(command -v google-chrome)"
           export CHROME_BIN
           node scripts/check-back.cjs
+          # Render the Chinese interface in the small-screen checks.
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk || echo "CJK font unavailable"
           export SCREEN_DIR="$RUNNER_TEMP/echo-screens"
           node scripts/check-next-lesson.cjs
       - uses: actions/upload-artifact@v4
