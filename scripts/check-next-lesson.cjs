@@ -16,7 +16,7 @@ const assert = require("node:assert/strict");
       window.calls = [];
       window.Capacitor = {
         PluginHeaders: [{ name:"EchoDisplay", methods:[{name:"keepScreenOn",rtype:"promise"}] }, ...["App","EchoSpeech"].map(name => ({ name, methods:
-          "addListener removeListener available stopSpeaking listen speak cancel stop prefetch playRecording".split(" ").map(name => ({ name, rtype:"promise" })) }))],
+          "addListener removeListener available stopSpeaking listen speak cancel stop prefetch playRecording".split(" ").map(name => ({ name, rtype:name==="addListener"?"callback":"promise" })) }))],
         nativeCallback: (_,method,opts,cb)=>{
           if(method==="addListener" && opts.eventName==="state")window.stateChanged=cb;
           return "test-id";
@@ -316,7 +316,8 @@ const assert = require("node:assert/strict");
     assert.equal((await saved()).readingMs[day],totalBefore);
     await page.evaluate(()=>window.rejectShadow=false);
     await button("开始整篇连读").click();
-    await page.waitForSelector(".current-line");
+    await page.waitForSelector(".current-line,.readall .error");
+    assert.equal(await page.locator(".readall .error").allTextContents().then(t=>t.join("")),"");
     assert.equal(await page.evaluate(()=>window.lastModel[1]),.85);
     await page.waitForSelector(".readall-result");
     await page.waitForFunction(([day,total])=>JSON.parse(localStorage.getItem("echo-data-v1")).readingMs[day]===total+8000,[day,totalBefore]);
