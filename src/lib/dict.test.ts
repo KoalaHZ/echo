@@ -28,3 +28,27 @@ test("looks up base words, inflections and possessives offline", async () => {
   assert.equal(baby.word, "baby");
   assert.ok(baby.meanings.length > 0);
 });
+
+import { stressLookup } from "./dict";
+import { syllable } from "./syllable";
+import { builtins, sentencesOf } from "./store";
+import { sentenceCues } from "./prosody";
+import { words } from "./text";
+
+test("offline hints never change the score tokens or cross lesson sentences", async () => {
+  const lookupIpa = await stressLookup();
+  assert.equal(syllable("Department.", lookupIpa("Department."))[1],"part");
+  let count = 0;
+  for (const t of builtins()) for (const line of sentencesOf(t, false)) {
+    const tokens = words(line);
+    const cues = sentenceCues(line);
+    assert.equal(tokens.length,cues.length);
+    assert.equal(cues.at(-1)?.link,false);
+    for (const word of tokens) {
+      const parts = syllable(word,lookupIpa(word));
+      assert.equal(parts.join(""),word);
+      if (parts[1]) count++;
+    }
+  }
+  assert.ok(count > 1000);
+});

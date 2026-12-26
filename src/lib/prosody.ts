@@ -68,7 +68,9 @@ export function annotate(display: string[]): Mark[] {
     if (/[,;:—–]$/.test(display[i]) || (/[.!?]["”']?$/.test(display[i]) && i < n - 1)) {
       marks[i].pause = true;
       since = 0;
-    } else if (i + 1 < n && GROUP_START.has(words[i + 1]) && since >= 5) {
+    } else if (i + 2 < n && ((GROUP_START.has(words[i + 1]) && since >= 5) ||
+      (since >= 4 && /^(before|after|unless|until|provided|once)$/.test(words[i+1]) && i+3 < n) ||
+      (since >= 5 && /^(must|should|would|will|cannot)$/.test(words[i+1])))) {
       marks[i].pause = true;
       since = 0;
     }
@@ -92,4 +94,48 @@ export function annotate(display: string[]): Mark[] {
     if (endsWithConsonantSound(words[i]) && startsWithVowelSound(words[i + 1])) marks[i].link = true;
   }
   return marks;
+}
+
+export function guideMode(settings:{marks:boolean; detailedMarks?:boolean}) {
+  return !settings.marks ? "plain" : settings.detailedMarks ? "detail" : "rhythm";
+}
+
+export type Cue = Mark & { tone?: "↗" | "↘" };
+// A single teaching reading of selected lines. Other choices are possible in context.
+// Keep overrides keyed by the words, never by a mutable lesson position.
+const emphasis = new Map<string,string[]>([
+  ["could you waive the prepayment fee", ["waive","prepayment"]],
+  ["we'll need the prepayment fee waived before we sign", ["waived","sign"]],
+  ["the person preparing a payment must not approve the same transaction", ["payment","not","transaction"]],
+  ["it comes to about ten thousand dollars", ["ten","thousand"]],
+  ["up five percent from last year", ["up","percent"]],
+  ["down slightly this quarter", ["down","slightly"]],
+  ["over budget by two thousand", ["over","thousand"]],
+  ["under budget this month", ["under","month"]],
+  ["roughly half of the total", ["half","total"]],
+  ["the figures don't add up", ["figures","up"]],
+  ["let me double-check the numbers", ["double-check","numbers"]],
+  ["is that before or after tax", ["before","after"]],
+  ["round it to the nearest dollar", ["round","dollar"]],
+]);
+
+/** Sentence boundaries are shared by passage and individual practice. */
+export function sentenceCues(sentence:string): Cue[] {
+  const tokens = sentence.trim().split(/\s+/).filter(Boolean);
+  const cues: Cue[] = annotate(tokens);
+  const keys = tokens.map(bare);
+  const teaching = emphasis.get(keys.join(" "));
+  let start = 0;
+  cues.forEach((cue,i) => {
+    if (teaching) cue.focus = teaching.includes(keys[i]);
+    if (cue.focus) cue.weak = false;
+    if (cue.pause || i === tokens.length-1) {
+      const question = /\?["”’')]*$/.test(tokens[i]);
+      const yesNo = /^(am|is|are|was|were|do|does|did|can|could|will|would|should|shall|may|might|have|has|had)$/.test(keys[start]);
+      if (question) cue.tone = yesNo && !keys.slice(start,i).includes("or") ? "↗" : "↘";
+      else if (/[.!]["”’')]*$/.test(tokens[i])) cue.tone = "↘";
+      start = i+1;
+    }
+  });
+  return cues;
 }

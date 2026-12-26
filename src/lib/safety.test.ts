@@ -62,3 +62,16 @@ test("reject a failed write without losing original progress",()=>{
   assert.throws(()=>replaceLocal(["a"],["new"],"undo"));
   assert.equal(m.get("a"),"old");
 });
+
+test("reading guides preserve earlier backups and round-trip with scores",()=>{
+  const text = {...builtins()[0],best:{0:"4+"}};
+  const d:Data={version:1,texts:[text],currentId:text.id,words:{},settings:{...DEFAULT_SETTINGS,marks:false},
+    days:{},bankCursor:{},mistakes:{},readings:[],readingMs:{"2026-12-25":600000}};
+  assert.equal(unpack(pack(d,false)).settings.marks,false);
+  d.settings = {...d.settings,marks:true,detailedMarks:true};
+  const restored = unpack(pack(d,false));
+  assert.equal(restored.settings.detailedMarks,true);
+  assert.equal(restored.texts[0].best[0],"4+");
+  assert.deepEqual(restored.readingMs,d.readingMs);
+  assert.throws(()=>unpack(pack(d,false).replace('"detailedMarks":true','"detailedMarks":1')));
+});

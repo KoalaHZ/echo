@@ -19,6 +19,7 @@ export interface Settings {
   engine: Engine;
   /** Show stress, weak forms, linking and pauses on the sentence. */
   marks: boolean;
+  detailedMarks?: boolean;
   /** Built-in sentences use the pre-recorded natural voices (Kokoro) when available. */
   modelVoice: boolean;
   pronunciation?: boolean;

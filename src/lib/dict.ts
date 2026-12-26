@@ -108,3 +108,15 @@ export async function lookup(text: string): Promise<Lookup> {
   }
   return { word, meanings: [], source: "none" };
 }
+
+/** Reuse the local word sheet dictionary, without allocating meaning lists per word. */
+export async function stressLookup() {
+  const d = await loadDict();
+  return (token:string) => {
+    const word = cleanWord(token);
+    if (!/^[a-z]{3,40}$/.test(word)) return "";
+    const e = d.words[word];
+    const base = e?.[2] ?? d.lemma[word];
+    return e?.[0] || (base && d.words[base]?.[0]) || "";
+  };
+}
