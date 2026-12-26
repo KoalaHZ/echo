@@ -441,7 +441,8 @@ public class OfflineSpeech {
                     double sum = 0;
                     for (int i = 0; i < got; i++) sum += buf[i] * buf[i];
                     double rms = Math.sqrt(sum / got);
-                    if (calib < 8) {
+                    // A fast first syllable must not set the noise floor for the entire take.
+                    if (calib < 8 && rms < 0.012) {
                         floor = (floor * calib + rms) / (calib + 1);
                         calib++;
                     }
@@ -477,8 +478,11 @@ public class OfflineSpeech {
                 float[] speech = Arrays.copyOfRange(all, speechStart, end);
                 lastRecording = speech;
                 takeId = id;
-                final float[] padded = new float[speech.length + MIC_RATE * 6 / 10];
-                System.arraycopy(speech, 0, padded, MIC_RATE / 10, speech.length);
+                // Retain quiet initial consonants for ASR only. Do not pad the saved
+                // take, pronunciation alignment, WPM or daily totals with this lead-in.
+                int onset = Math.max(0, speechStart - frame * 8);
+                final float[] padded = new float[end - onset + MIC_RATE * 6 / 10];
+                System.arraycopy(all, onset, padded, MIC_RATE / 10, end - onset);
                 worker.execute(() -> {
                     OfflineStream s = null;
                     try {

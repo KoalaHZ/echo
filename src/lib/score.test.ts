@@ -79,3 +79,13 @@ test("a currency prefix must not consume the last letter of was or plus", () => 
   assert.equal(scoreAttempt(target, "Net profit was$5 billion").passed, false);
   assert.deepEqual(tokens("plus$5"), tokens("plus five dollars"));
 });
+
+test("recognition review: spoken contractions and missing or conflicting onsets",()=>{
+  const target="I'll make up for the delay.";
+  assert.equal(scoreAttempt(target,"I will make up for the delay.").accuracy,1);
+  assert.equal(scoreAttempt("We’ll sign.","We will sign.").accuracy,1);
+  assert.notEqual(scoreAttempt(target,"Will make up for the delay.").words[0].status,"ok");
+  assert.notEqual(scoreAttempt("Thanks for your patience.","Sucks for your patience.").words[0].status,"ok");
+  assert.notEqual(scoreAttempt("We’ll sign.","Well sign.").accuracy,1);
+  assert.equal(scoreAttempt(target,"I will not make up for the delay.").passed,false);
+});

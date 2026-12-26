@@ -140,7 +140,10 @@ function comparable(display: string[]) {
       parts.push("minus");
       owner.push(i);
     }
-    for (const token of tokenize(word)) {
+    // Expand only explicit apostrophes. "well" and "ill" are separate words.
+    const spoken = word.replace(/\b(i|we|he|she|it|you|they|that|there)['’]ll\b/gi, "$1 will")
+      .replace(/\bi['’]m\b/gi,"I am").replace(/\b(we|they|you)['’]re\b/gi,"$1 are");
+    for (const token of tokenize(spoken)) {
       for (const t of (expansions.get(token) ?? token).split(" ")) {
         if (parts.at(-1) === "per" && t === "cent") parts[parts.length - 1] = "percent";
         else {
@@ -180,6 +183,9 @@ export function scoreAttempt(sentence: string, heard: string, focus: number[] = 
     if (rank[state[k]] > rank[w.status]) w.status = state[k];
     if (heardAt[k] && state[k] !== "ok") w.heard = w.heard ? `${w.heard} ${heardAt[k]}` : heardAt[k];
   });
+  // Keep a partial contraction visible for comparison, not a full match.
+  if (target[1] === "will" && owner[0] === owner[1] && state[0] === "missed" &&
+      state[1] === "ok" && !scored[0].heard) scored[0].heard = "will";
   const accuracy = target.length ? Math.max(0, credit / (target.length + 0.25 * extra.length)) : 0;
   const checks = new Set<string>();
   target.forEach((token,i)=>{

@@ -733,6 +733,8 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
                   </button>
                 </div>
               )}
+              {score.words[0]?.status === "missed" && score.words.slice(1).some(w=>w.status==="ok") &&
+                <p className="note">开头与原句不同。请回听首词，若识别有误可撤销本次评分。</p>}
               <span className="label">识别到</span>
               <p>{score.heard || "（没有听到内容）"}</p>
               {score.extra.length > 0 && <p className="extra">多说了：{score.extra.join(", ")}</p>}
