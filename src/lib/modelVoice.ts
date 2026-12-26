@@ -47,8 +47,10 @@ export function preloadModelVoice(text: string, lang: string): void {
 }
 
 /** Play the recorded sentence. Resolves when it ends or is stopped; false when there is none. */
-export async function playModelVoice(text: string, lang: string, rate: number): Promise<boolean> {
+export async function playModelVoice(text: string, lang: string, rate: number, volume=100): Promise<boolean> {
+  const ticket = playbackId;
   await loadModelVoices();
+  if(ticket!==playbackId) return true;
   const u = url(text, lang);
   if (!u) return false;
   stopModelVoice();
@@ -58,7 +60,28 @@ export async function playModelVoice(text: string, lang: string, rate: number): 
   a.playbackRate = Math.max(0.5, Math.min(2, rate));
   (a as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = true;
   current = a;
+  let source:MediaElementAudioSourceNode|undefined;
+  let limiter:WaveShaperNode|undefined;
   try {
+    a.volume = Math.min(1,volume/100);
+    if (volume>100) {
+      // Same-origin bundled recordings only. Never touch the Android media stream.
+      context ??= new AudioContext();
+      if (context.state !== "running") {
+        await Promise.race([context.resume(),new Promise<void>(resolve=>setTimeout(resolve,400))]);
+        if (current!==a) return true;
+        if (context.state!=="running") return false;
+      }
+      const curve = new Float32Array(4097);
+      for(let i=0;i<curve.length;i++){
+        const x=(i/2048-1)*volume/100, m=Math.abs(x);
+        curve[i]=m<=.75 ? x : Math.sign(x)*(1-.0625/(m-.5));
+      }
+      limiter=context.createWaveShaper();
+      limiter.curve=curve;
+      source=context.createMediaElementSource(a);
+      source.connect(limiter).connect(context.destination);
+    }
     await new Promise<void>((resolve, reject) => {
       finish = resolve;
       a.onended = () => resolve();
@@ -69,12 +92,17 @@ export async function playModelVoice(text: string, lang: string, rate: number): 
   } catch {
     return current === a ? false : true; // stopped by us counts as played
   } finally {
-    if (current === a) current = null;
-    finish = null;
+    source?.disconnect();
+    limiter?.disconnect();
+    a.onended=a.onerror=null;
+    if (current === a) { current = null; finish = null; }
   }
 }
 
+let context:AudioContext|undefined;
+let playbackId=0;
 export function stopModelVoice(): void {
+  playbackId++;
   if (current) {
     current.pause();
     current = null;

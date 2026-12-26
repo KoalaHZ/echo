@@ -9,6 +9,11 @@ import { speakable } from "./text";
 import { hasModelVoice, loadModelVoices, playModelVoice, preloadModelVoice, stopModelVoice } from "./modelVoice";
 
 /** Use the pre-recorded natural voices for built-in sentences when they exist. */
+let modelVolume = 100, replayVolume = 100;
+export function setPlaybackLevels(model = 100, replay = 100) {
+  modelVolume = model;
+  replayVolume = replay;
+}
 let modelVoices = true;
 export function setModelVoices(on: boolean) {
   modelVoices = on;
@@ -53,16 +58,16 @@ interface EchoSpeechPlugin {
     takeId?: string;
   }>;
   saveRecording(o: { name: string }): Promise<void>;
-  playSaved(o: { name: string }): Promise<void>;
+  playSaved(o: { name: string; volume:number }): Promise<void>;
   forgetRecording(): Promise<void>;
   deleteSaved(o: { name: string }): Promise<void>;
   stop(): Promise<void>;
   cancel(): Promise<void>;
-  speak(o: { text: string; lang: string; rate: number; engine?: Engine }): Promise<{ engine: string; lang: string }>;
+  speak(o: { volume:number; text: string; lang: string; rate: number; engine?: Engine }): Promise<{ engine: string; lang: string }>;
   prefetch(o: { text: string; lang: string; rate: number; engine?: Engine }): Promise<void>;
-  playRecording(): Promise<void>;
+  playRecording(o:{volume:number}): Promise<void>;
   assessmentPcm(o: { takeId: string }): Promise<{ pcm: string }>;
-  playWord(o: { takeId: string; startMs: number; endMs: number }): Promise<void>;
+  playWord(o: { volume:number; takeId: string; startMs: number; endMs: number }): Promise<void>;
   stopSpeaking(): Promise<void>;
   openTtsSettings(): Promise<void>;
   diagnose(): Promise<Diagnosis>;
@@ -212,10 +217,10 @@ export async function cancelListening(): Promise<void> {
  */
 export async function speak(text: string, lang: Accent, rate: number): Promise<string> {
   await stopSpeaking();
-  if (modelVoices && (await playModelVoice(text, lang, rate))) return lang;
+  if (modelVoices && (await playModelVoice(text, lang, rate, modelVolume))) return lang;
   if (isNative) {
     try {
-      return (await EchoSpeech.speak({ text: speakable(text), lang, rate, engine })).lang;
+      return (await EchoSpeech.speak({ volume:modelVolume, text: speakable(text), lang, rate, engine })).lang;
     } catch (e) {
       throw new Error((e as { message?: string }).message || "朗读失败");
     }
@@ -223,6 +228,7 @@ export async function speak(text: string, lang: Accent, rate: number): Promise<s
   if (!("speechSynthesis" in window)) return lang;
   await new Promise<void>((resolve) => {
     const u = new SpeechSynthesisUtterance(text);
+    u.volume = Math.min(1,modelVolume/100);
     u.lang = lang;
     u.rate = rate;
     const voice = speechSynthesis.getVoices().find((v) => v.lang.replace("_", "-") === lang);
@@ -243,7 +249,7 @@ export function prefetch(text: string, lang: Accent, rate: number): void {
 export async function playMyRecording(): Promise<void> {
   if (!isNative) return;
   try {
-    await EchoSpeech.playRecording();
+    await EchoSpeech.playRecording({volume:replayVolume});
   } catch (e) {
     throw new Error((e as { message?: string }).message || "没有录音");
   }
@@ -290,7 +296,7 @@ export async function playSaved(name: string): Promise<void> {
   await stopSpeaking();
   if (!isNative) return;
   try {
-    await EchoSpeech.playSaved({ name });
+    await EchoSpeech.playSaved({ name,volume:replayVolume });
   } catch (e) {
     throw new Error((e as { message?: string }).message || "播放失败");
   }
@@ -310,5 +316,5 @@ export async function assessmentPcm(takeId: string) {
 
 export async function replayWord(takeId: string, start: number, end: number) {
   await stopSpeaking();
-  await EchoSpeech.playWord({ takeId, startMs: Math.round(1000 * start), endMs: Math.round(1000 * end) });
+  await EchoSpeech.playWord({ volume:replayVolume,takeId, startMs: Math.round(1000 * start), endMs: Math.round(1000 * end) });
 }

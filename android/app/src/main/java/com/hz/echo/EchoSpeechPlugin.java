@@ -143,7 +143,7 @@ public class EchoSpeechPlugin extends Plugin {
             offline.speak(
                 call.getString("text", ""),
                 lang,
-                rate == null ? 1f : rate.floatValue(),
+                rate == null ? 1f : rate.floatValue(), call.getInt("volume",100),
                 new OfflineSpeech.Result<Void>() {
                     @Override
                     public void ok(Void v) {
@@ -194,7 +194,9 @@ public class EchoSpeechPlugin extends Plugin {
         String id = "u" + (++utterance);
         speaking.put(id, call);
         speakingLang.put(id, chosen.toLanguageTag());
-        if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) {
+        Bundle params = new Bundle();
+        params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Math.max(0, Math.min(100,call.getInt("volume",100))) / 100f);
+        if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, id) != TextToSpeech.SUCCESS) {
             speaking.remove(id);
             call.reject("朗读失败，请再试一次。", "TTS_SPEAK");
         }
@@ -262,7 +264,7 @@ public class EchoSpeechPlugin extends Plugin {
     @PluginMethod
     public void playWord(PluginCall call) {
         if (offline == null) { call.reject("没有录音", "NO_RECORDING"); return; }
-        offline.playWord(call.getString("takeId", ""), call.getInt("startMs", -1), call.getInt("endMs", -1),
+        offline.playWord(call.getString("takeId", ""), call.getInt("startMs", -1), call.getInt("endMs", -1), call.getInt("volume",100),
             new OfflineSpeech.Result<Void>() {
                 @Override public void ok(Void v) { call.resolve(); }
                 @Override public void fail(String message) { call.reject(message, "NO_RECORDING"); }
@@ -275,7 +277,7 @@ public class EchoSpeechPlugin extends Plugin {
             call.reject("没有录音", "NO_RECORDING");
             return;
         }
-        offline.playRecording(
+        offline.playRecording(call.getInt("volume",100),
             new OfflineSpeech.Result<Void>() {
                 @Override
                 public void ok(Void v) {
@@ -308,7 +310,7 @@ public class EchoSpeechPlugin extends Plugin {
             return;
         }
         offline.playSaved(
-            call.getString("name", ""),
+            call.getString("name", ""), call.getInt("volume",100),
             new OfflineSpeech.Result<Void>() {
                 @Override
                 public void ok(Void v) {
@@ -339,6 +341,8 @@ public class EchoSpeechPlugin extends Plugin {
     public void stopSpeaking(PluginCall call) {
         if (offline != null) offline.stopPlayback();
         if (tts != null) tts.stop();
+        for (PluginCall c : new ArrayList<>(speakQueue)) c.resolve();
+        speakQueue.clear();
         for (PluginCall c : new ArrayList<>(speaking.values())) c.resolve();
         speaking.clear();
         speakingLang.clear();

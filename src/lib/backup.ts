@@ -35,6 +35,8 @@ export function validateData(d: unknown): asserts d is Data {
   if (d.weakLines !== undefined && (!Array.isArray(d.weakLines) || d.weakLines.length > 300 ||
       d.weakLines.some(p=>!item(p) || !p.en.trim() || !count(p.misses) || ![0,1].includes(p.streak) || typeof p.critical !== "boolean"))) fail();
   const s = d.settings;
+  for(const volume of [s.modelVolume,s.replayVolume])
+    if(volume!==undefined && (!count(volume) || volume>200)) fail();
   if ((s.lineRepeats !== undefined && (!count(s.lineRepeats) || !lineCounts.includes(s.lineRepeats))) ||
       (s.courseRepeats !== undefined && (!count(s.courseRepeats) || !courseCounts.includes(s.courseRepeats))) ||
       (s.fadePrompt !== undefined && typeof s.fadePrompt !== "boolean")) fail();

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { registerPlugin } from "@capacitor/core";
 import { App as NativeApp } from "@capacitor/app";
-import { cancelListening, isNative, setEngine, setModelVoices, stopSpeaking } from "./lib/speech";
+import { cancelListening, isNative, setPlaybackLevels, setEngine, setModelVoices, stopSpeaking } from "./lib/speech";
 import { handleBack, pending } from "./lib/back";
 import { lessonOrder } from "./lib/lessonOrder";
 import { useData } from "./lib/store";
@@ -44,6 +44,7 @@ export default function App() {
     setTab("speaking");
   }
   useEffect(() => { if (tab !== "speaking") setLesson(undefined); }, [tab]);
+  setPlaybackLevels(store.data.settings.modelVolume,store.data.settings.replayVolume);
   setEngine(store.data.settings.engine);
   setModelVoices(store.data.settings.modelVoice);
   const tabRef = useRef(tab);

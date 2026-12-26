@@ -12,6 +12,8 @@ import { parseLines, type Stage, type TrackId } from "../content/types";
 export interface Settings {
   accent: Accent;
   rate: number;
+  modelVolume?: number;
+  replayVolume?: number;
   autoPlay: boolean;
   splitLong: boolean;
   preferOffline: boolean;

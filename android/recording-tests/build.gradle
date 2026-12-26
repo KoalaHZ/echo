@@ -7,6 +7,7 @@ sourceSets {
             srcDirs = ['../app/src/main/java']
             include 'com/hz/echo/RecordingArchive.java'
             include 'com/hz/echo/SentenceEndpoint.java'
+            include 'com/hz/echo/PlaybackVolume.java'
         }
     }
     test {
@@ -14,6 +15,7 @@ sourceSets {
             srcDirs = ['../app/src/test/java']
             include 'com/hz/echo/RecordingArchiveTest.java'
             include 'com/hz/echo/SentenceEndpointTest.java'
+            include 'com/hz/echo/PlaybackVolumeTest.java'
         }
     }
 }

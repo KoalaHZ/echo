@@ -64,6 +64,20 @@ export default function SettingsScreen({ store }: { store: Store }) {
       </header>
 
       <section className="group">
+        <h2>应用内音量</h2>
+        {(["modelVolume","replayVolume"] as const).map(k=>
+          <label key={k} className="level-setting">
+            <span>{k==="modelVolume"?"示范音量":"录音回放音量"}</span><b>{s[k]??100}%</b>
+            <input type="range" aria-label={k==="modelVolume"?"示范音量":"录音回放音量"}
+              min={0} max={200} step={5} value={s[k]??100} onChange={e=>set(k,e.currentTarget.valueAsNumber)}/>
+          </label>)}
+        <div className="row">
+          <button className="chip" onClick={()=>void testSpeak()}>试听示范</button>
+          <button className="chip" onClick={()=>update(d=>({...d,settings:{...d.settings,modelVolume:100,replayVolume:100}}))}>恢复默认音量</button>
+        </div>
+        <p className="note">100% 为原音，超过后会限制峰值。只调 Echo 播放，不改变媒体音量、录音或评分。手机系统合成音最多 100%。</p>
+      </section>
+      <section className="group">
         <h2>口音</h2>
         <div className="seg">
           {(["en-US", "en-GB"] as Accent[]).map((a) => (

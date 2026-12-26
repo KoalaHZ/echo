@@ -246,3 +246,6 @@
 @media(max-width:360px) {
   .lesson-actions .btn { font-size:14px; padding-inline:6px; }
 }
+.level-setting { display:grid; grid-template-columns:1fr auto; font-size:15px; margin:14px 0 6px; }
+.level-setting b { color:var(--accent); font-variant-numeric:tabular-nums; }
+.settings .level-setting input[type=range] { grid-column:1/-1; width:100%; margin:0; height:40px; accent-color:var(--accent); }

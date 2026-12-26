@@ -68,6 +68,7 @@ public class OfflineSpeech {
         }
     };
 
+    private final java.util.concurrent.atomic.AtomicLong playback = new java.util.concurrent.atomic.AtomicLong();
     private volatile AudioTrack track;
     private volatile boolean recording;
     private volatile boolean stopRequested;
@@ -207,12 +208,13 @@ public class OfflineSpeech {
         });
     }
 
-    public void speak(String text, String lang, float rate, Result<Void> done) {
+    public void speak(String text, String lang, float rate, int volume, Result<Void> done) {
         stopPlayback();
+        long request = playback.get();
         worker.execute(() -> {
             try {
                 GeneratedAudio a = synth(text, lang, rate);
-                play(a.getSamples(), a.getSampleRate(), done);
+                play(a.getSamples(), a.getSampleRate(), volume, request, done);
             } catch (Throwable t) {
                 done.fail("内置朗读出错：" + t.getMessage());
             }
@@ -239,7 +241,7 @@ public class OfflineSpeech {
         return android.util.Base64.encodeToString(buf.array(), android.util.Base64.NO_WRAP);
     }
 
-    public void playWord(String id, int startMs, int endMs, Result<Void> done) {
+    public void playWord(String id, int startMs, int endMs, int volume, Result<Void> done) {
         float[] rec = take(id);
         if (rec == null || startMs < 0 || endMs <= startMs || endMs > 21000 || startMs * 16 >= rec.length) {
             done.fail("请重新跟读后回听");
@@ -248,18 +250,18 @@ public class OfflineSpeech {
         int from = Math.max(0, startMs - 65) * 16;
         int to = Math.min(rec.length, (endMs + 85) * 16);
         stopPlayback();
-        play(Arrays.copyOfRange(rec, from, to), MIC_RATE, done);
+        play(Arrays.copyOfRange(rec, from, to), MIC_RATE, volume, playback.get(), done);
     }
 
     /** Play back what the user said last time. */
-    public void playRecording(Result<Void> done) {
+    public void playRecording(int volume, Result<Void> done) {
         float[] rec = lastRecording;
         if (rec == null || rec.length == 0) {
             done.fail("还没有录音");
             return;
         }
         stopPlayback();
-        play(rec, MIC_RATE, done);
+        play(rec, MIC_RATE, volume, playback.get(), done);
     }
 
     private File savedDir() {
@@ -288,7 +290,7 @@ public class OfflineSpeech {
         }
     }
 
-    public void playSaved(String name, Result<Void> done) {
+    public void playSaved(String name, int volume, Result<Void> done) {
         File f = new File(savedDir(), safeName(name) + ".wav");
         if (!f.exists()) {
             done.fail("找不到这段录音");
@@ -300,7 +302,7 @@ public class OfflineSpeech {
             float[] samples = new float[(all.length - 44) / 2];
             for (int i = 0; i < samples.length; i++) samples[i] = b.getShort() / 32768f;
             stopPlayback();
-            play(samples, MIC_RATE, done);
+            play(samples, MIC_RATE, volume, playback.get(), done);
         } catch (Exception e) {
             done.fail("录音读取失败：" + e.getMessage());
         }
@@ -315,10 +317,11 @@ public class OfflineSpeech {
         return lastRecording != null && lastRecording.length > 0;
     }
 
-    private void play(float[] samples, int rate, Result<Void> done) {
+    private void play(float[] samples, int rate, int volume, long request, Result<Void> done) {
         player.execute(() -> {
             AudioTrack t = null;
             try {
+                if (request != playback.get()) { done.ok(null); return; }
                 t = new AudioTrack.Builder()
                     .setAudioAttributes(
                         new AudioAttributes.Builder()
@@ -336,9 +339,14 @@ public class OfflineSpeech {
                     .setTransferMode(AudioTrack.MODE_STATIC)
                     .setBufferSizeInBytes(Math.max(4, samples.length * 4))
                     .build();
-                t.write(samples, 0, samples.length, AudioTrack.WRITE_BLOCKING);
-                track = t;
-                t.play();
+                float[] output = PlaybackVolume.apply(samples, volume);
+                if (t.write(output, 0, output.length, AudioTrack.WRITE_BLOCKING) != output.length)
+                    throw new IllegalStateException("音频写入未完成");
+                synchronized (playback) {
+                    if (request != playback.get()) { done.ok(null); return; }
+                    track = t;
+                    t.play();
+                }
                 long deadline = System.currentTimeMillis() + (long) (samples.length * 1000.0 / rate) + 1500;
                 while (track == t && t.getPlaybackHeadPosition() < samples.length && System.currentTimeMillis() < deadline) {
                     Thread.sleep(30);
@@ -359,8 +367,12 @@ public class OfflineSpeech {
     }
 
     public void stopPlayback() {
-        AudioTrack t = track;
-        track = null;
+        AudioTrack t;
+        synchronized (playback) {
+            playback.incrementAndGet();
+            t = track;
+            track = null;
+        }
         if (t != null) {
             try {
                 t.pause();
