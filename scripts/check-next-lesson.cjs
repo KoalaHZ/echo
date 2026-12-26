@@ -257,6 +257,7 @@ const assert = require("node:assert/strict");
     await page.getByRole("slider",{name:"示范音量"}).press("ArrowRight");
     await page.getByRole("slider",{name:"录音回放音量"}).press("ArrowLeft");
     await page.waitForFunction(()=>JSON.parse(localStorage.getItem("echo-data-v1")).settings.replayVolume===95);
+    assert.ok(await page.locator(".level-setting input").first().evaluate(el=>el.clientWidth>210));
     await shot("guide-volume");
     await prepare("exec-funding-fee",1);
     await button("商务重音练习").click();

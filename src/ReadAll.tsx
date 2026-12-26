@@ -301,12 +301,12 @@ export default function ReadAll({
       </header>
       <ReadingClock days={data.readingMs} detail={data.readingDetail} speaking={phase === "listening" ? speaking : undefined}
         busy={phase === "listening" || phase === "processing" || phase === "model"} />
-      <p className="lead">
+      {phase!=="result" && <p className="lead">
         {shadow ? "慢半拍跟着读。点耳机只听，点麦克风跟录一遍。请确认声音从耳机播放。" : weekly
           ? "内置引擎下，文本覆盖达到 80% 会自动保存每周录音。"
           : "点句子从这里听，点耳机暂停或继续。录音从头开始。"}
         {systemEngine && " 手机系统识别遇到停顿会提前结束，整篇连读建议在设置里改用内置引擎。"}
-      </p>
+      </p>}
       <div className="passage-tools">
         <button disabled={busy || phase==="model"} aria-pressed={shadow} onClick={()=>{
           setShadow(!shadow);setResume(0);setSpeed(shadow?settings.rate:0.85);setError("");
