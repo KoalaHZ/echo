@@ -49,7 +49,7 @@ export interface Diagnosis {
 
 interface EchoSpeechPlugin {
   available(): Promise<{ available: boolean }>;
-  listen(o: { lang: string; preferOffline: boolean; prompt?: string; engine?: Engine; maxSeconds?: number; sentenceWords?: number }): Promise<{
+  listen(o: { lang: string; preferOffline: boolean; prompt?: string; engine?: Engine; maxSeconds?: number; sentenceWords?: number; shadow?: boolean }): Promise<{
     matches: string[];
     confidence: number[];
     route: string;
@@ -139,6 +139,7 @@ export async function listen(
   prompt?: string,
   maxSeconds = 20,
   sentenceWords = 0,
+  shadow = false,
 ): Promise<string> {
   lastRoute = null;
   if (isNative) {
@@ -154,7 +155,7 @@ export async function listen(
       }),
     ]);
     try {
-      const r = await EchoSpeech.listen({ lang, preferOffline, prompt, engine, maxSeconds, sentenceWords });
+      const r = await EchoSpeech.listen({ lang, preferOffline, prompt, engine, maxSeconds, sentenceWords, shadow });
       // Recorder duration excludes recognition work and most endpoint silence.
       // Without audio length, require both speech events; never time an entire dialog.
       const reading = readingSpan(start, end ?? (r.duration ? Date.now() : undefined), r.duration);
@@ -334,6 +335,7 @@ export async function replayWord(takeId: string, start: number, end: number) {
 // One owner across model audio, native playback and recording. A competing request
 // invalidates every remaining step even if a stopped utterance resolves normally.
 let playbackEpoch=0;
+export function playbackOwner(){return playbackEpoch;}
 export async function compareTake(lines:string[],accent:Accent,rate:number,stage:(s:string)=>void) {
   const wait=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
   const ticket=playbackEpoch+1;

@@ -7,6 +7,8 @@ import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.AudioTrack;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.media.MediaRecorder;
 import com.k2fsa.sherpa.onnx.FeatureConfig;
 import com.k2fsa.sherpa.onnx.GeneratedAudio;
@@ -399,11 +401,38 @@ public class OfflineSpeech {
     }
 
     public void listen(Listener events, int maxSeconds, Result<String> done) {
-        listen(events, maxSeconds, 0, done);
+        listen(events, maxSeconds, 0, false, done);
+    }
+
+    // Fail closed if media is also routed to the phone's speaker.
+    private boolean headphoneRoute() {
+        AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return false;
+        boolean routed = android.os.Build.VERSION.SDK_INT >= 33;
+        AudioDeviceInfo[] devices = routed
+            ? am.getAudioDevicesForAttributes(new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                .toArray(new AudioDeviceInfo[0])
+            : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+        boolean found = false;
+        for (AudioDeviceInfo device : devices) {
+            switch (device.getType()) {
+                case AudioDeviceInfo.TYPE_WIRED_HEADSET:
+                case AudioDeviceInfo.TYPE_WIRED_HEADPHONES:
+                case AudioDeviceInfo.TYPE_USB_HEADSET:
+                case AudioDeviceInfo.TYPE_BLUETOOTH_A2DP:
+                case AudioDeviceInfo.TYPE_BLE_HEADSET:
+                    found = true;
+                    break;
+                default:
+                    if (routed) return false;
+            }
+        }
+        return found;
     }
 
     @SuppressLint("MissingPermission")
-    public void listen(Listener events, int maxSeconds, int sentenceWords, Result<String> done) {
+    public void listen(Listener events, int maxSeconds, int sentenceWords, boolean shadow, Result<String> done) {
         if (recording) {
             done.fail("正在录音");
             return;
@@ -416,6 +445,7 @@ public class OfflineSpeech {
         new Thread(() -> {
             AudioRecord rec = null;
             try {
+                if (shadow && !headphoneRoute()) throw new IllegalStateException("请连接耳机，并将媒体声音切换到耳机后再跟录。");
                 int frame = MIC_RATE * 30 / 1000; // 30 ms
                 int minBuf = AudioRecord.getMinBufferSize(MIC_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT);
                 rec = new AudioRecord(
@@ -445,6 +475,8 @@ public class OfflineSpeech {
                 int firstLoudFrame = 0;
                 int frames = 0;
                 while (!stopRequested && !cancelRequested && n + frame < all.length) {
+                    if (shadow && frames % 15 == 0 && !headphoneRoute())
+                        throw new IllegalStateException("耳机已断开，影子录音已取消。");
                     int got = rec.read(buf, 0, frame, AudioRecord.READ_BLOCKING);
                     if (got <= 0) break;
                     System.arraycopy(buf, 0, all, n, got);
@@ -479,6 +511,7 @@ public class OfflineSpeech {
                     done.fail("cancelled");
                     return;
                 }
+                if (shadow && !headphoneRoute()) throw new IllegalStateException("耳机已断开，影子录音已取消。");
                 events.onState("processing");
                 if (speechStart < 0) {
                     lastRecording = Arrays.copyOf(all, n);

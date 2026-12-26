@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { compareTake, stopSpeaking, type Accent } from "./lib/speech";
+import { compareTake, playbackOwner, stopSpeaking, type Accent } from "./lib/speech";
 import { Icon } from "./Icon";
 
 /** No recording or rescoring. An outside play/record action cancels the sequence. */
@@ -7,11 +7,12 @@ export default function CompareTake({lines,accent,rate,onError}:{
   lines:string[];accent:Accent;rate:number;onError:(s:string)=>void;
 }) {
   const [stage,setStage]=useState("");
+  const owner=useRef(-1);
   const active=useRef(0);
   const playing=useRef(false);
   function stop() {
     active.current++;
-    if(playing.current) void stopSpeaking();
+    if(playing.current && owner.current===playbackOwner()) void stopSpeaking();
     playing.current=false;
     setStage("");
   }
@@ -24,6 +25,7 @@ export default function CompareTake({lines,accent,rate,onError}:{
     if(playing.current){stop();return;}
     const id=++active.current;
     playing.current=true;
+    owner.current=playbackOwner()+1;
     try {
       await compareTake(lines,accent,rate,s=>{if(active.current===id)setStage(s);});
     } catch(e) {

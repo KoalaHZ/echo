@@ -69,25 +69,95 @@ export default function ReadAll({
   useEffect(() => onBack(() => closeRef.current()), []);
   const mode = listenMode();
 
-  async function model() {
-    if (phase === "model") {
-      modelRun.current++;
-      await stopSpeaking();
-      setPhase("idle");
-      return;
-    }
-    const id = ++modelRun.current;
-    setPhase("model");
-    for (let i = 0; i < sentences.length && modelRun.current === id; i++) {
-      if (sentences[i + 1]) prefetch(sentences[i + 1], settings.accent, settings.rate);
-      try {
-        await speak(sentences[i], settings.accent, settings.rate);
-      } catch {
-        break;
+  const [shadow,setShadow]=useState(false);
+  const [speed,setSpeed]=useState(settings.rate);
+  const [loop,setLoop]=useState(false);
+  const [active,setActive]=useState(-1);
+  const [resume,setResume]=useState(0);
+  const busy=phase==="listening" || phase==="processing";
+  const driving=useRef(false);
+  const page=useRef<HTMLDivElement>(null);
+  const position=useRef(0);
+  const rest=score?"result":"idle";
+  function pause() {
+    modelRun.current++;
+    driving.current=false;
+    void stopSpeaking();
+    setResume(position.current);
+    setActive(-1);
+    setPhase(rest);
+  }
+  useEffect(()=>{
+    const hide=()=>{
+      if(!document.hidden) return;
+      if(phase==="model") pause();
+      if(shadow && phase==="listening"){
+        pause();
+        void cancelListening();
       }
-      await new Promise((r) => setTimeout(r, 350));
+    };
+    document.addEventListener("visibilitychange",hide);
+    return ()=>document.removeEventListener("visibilitychange",hide);
+  },[phase,shadow,score]);
+  useEffect(()=>{
+    const root=page.current;
+    const box=root?.querySelector(".current-line")?.getBoundingClientRect();
+    if(!root || !box) return;
+    const top=root.getBoundingClientRect().top+10;
+    const bottom=(root.querySelector(".dock")?.getBoundingClientRect().top ?? innerHeight)-10;
+    if(box.top<top || box.bottom>bottom)
+      root.scrollTop+=box.top-top-Math.max(0,(bottom-top-box.height)/3);
+  },[active]);
+  async function lines(id:number,from:number,repeat:boolean) {
+    const alive=()=>id===modelRun.current && driving.current;
+    do {
+      for(let i=from;i<sentences.length && alive();i++){
+        position.current=i;
+        setActive(i);
+        if(sentences[i+1])prefetch(sentences[i+1],settings.accent,speed);
+        await speak(sentences[i],settings.accent,speed);
+        if(!alive())return;
+        if(i+1<sentences.length || repeat)await new Promise(r=>setTimeout(r,shadow?140:350));
+      }
+      from=0;
+    } while(repeat && alive());
+  }
+  async function model(from?:number) {
+    if(busy)return;
+    if(phase==="model" && from===undefined){pause();return;}
+    const id=++modelRun.current;
+    setPhase("model");
+    driving.current=true;
+    setError("");
+    try { await lines(id,from??resume,loop); }
+    catch(e){if(id===modelRun.current)setError(e instanceof Error?e.message:"示范播放失败");}
+    if(id!==modelRun.current)return;
+    driving.current=false;
+    setActive(-1);
+    setResume(0);
+    setPhase(rest);
+  }
+  function finishVoice(){
+    driving.current=false;
+    setActive(-1);
+    if(shadow)void stopSpeaking();
+  }
+  async function accompany(run:number) {
+    try {
+      await lines(run,0,false);
+      await new Promise(r=>setTimeout(r,1500));
+      if(run!==modelRun.current || !driving.current)return;
+      finishVoice();
+      setPhase("processing");
+      await stopListening();
+    } catch {
+      if(run!==modelRun.current || !driving.current)return;
+      modelRun.current++;
+      finishVoice();
+      void cancelListening();
+      setError("示范中断，已取消跟录。请重新开始。");
+      setPhase("error");
     }
-    if (modelRun.current === id) setPhase("idle");
   }
 
   function done(heard: string) {
@@ -139,14 +209,23 @@ export default function ReadAll({
 
   async function start() {
     if (phase === "listening") {
+      finishVoice();
       setPhase("processing");
       await stopListening();
       return;
     }
+    if(shadow && (mode!=="native" || settings.engine!=="builtin")){
+      setError("影子录音需要安卓内置识别引擎。可先点耳机听示范。");
+      return;
+    }
     const run=++modelRun.current;
+    driving.current=false;
+    setActive(-1);
+    setResume(0);
     await stopSpeaking();
     if (run!==modelRun.current) return;
     onTake();
+    let waitingForVoice=shadow;
     setCanReplay(false);
     setScore(null);
     setError("");
@@ -160,18 +239,25 @@ export default function ReadAll({
         { onPartial: setPartial, onLevel: setLevel, onState: (s) => {
           if (run !== modelRun.current) return;
           if (s === "speaking") setSpeaking(Date.now());
-          if (s === "processing") setPhase("processing");
+          if (s === "ready" && waitingForVoice){
+            waitingForVoice=false;
+            driving.current=true;
+            void accompany(run);
+          }
+          if (s === "processing"){finishVoice();setPhase("processing");}
         } },
         text.title,
-        Math.min(115, Math.max(30, Math.round(total * 0.75) + 15)),
+        Math.min(115, Math.max(30, Math.round(total * (shadow?0.95/speed:0.75)) + 15)),0,shadow,
       );
       if (run!==modelRun.current) return;
+      finishVoice();
       setCanReplay(lastRoute?.route === "builtin");
       const timing = lastRoute?.reading;
-      if (timing && hasSpeech(heard)) update(d => recordTime(d,timing,"passage"));
+      if (timing && hasSpeech(heard)) update(d => recordTime(d,timing,shadow?"shadow":"passage"));
       done(heard);
     } catch (e) {
       if (run!==modelRun.current) return;
+      finishVoice();
       if (e instanceof ListenError && e.code === "CANCELLED") {
         setPhase("idle");
         return;
@@ -200,7 +286,7 @@ export default function ReadAll({
   const systemEngine = settings.engine === "system" && mode === "native";
 
   return (
-    <div className="readall">
+    <div className="readall" ref={page}>
       <header className="screen-head">
         <div>
           <h1>整篇连读</h1>
@@ -216,18 +302,30 @@ export default function ReadAll({
       <ReadingClock days={data.readingMs} detail={data.readingDetail} speaking={phase === "listening" ? speaking : undefined}
         busy={phase === "listening" || phase === "processing" || phase === "model"} />
       <p className="lead">
-        {weekly
+        {shadow ? "慢半拍跟着读。点耳机只听，点麦克风跟录一遍。请确认声音从耳机播放。" : weekly
           ? "内置引擎下，文本覆盖达到 80% 会自动保存每周录音。"
-          : "先听示范，再按意群连贯朗读，停顿时自然换气。"}
+          : "点句子从这里听，点耳机暂停或继续。录音从头开始。"}
         {systemEngine && " 手机系统识别遇到停顿会提前结束，整篇连读建议在设置里改用内置引擎。"}
       </p>
+      <div className="passage-tools">
+        <button disabled={busy || phase==="model"} aria-pressed={shadow} onClick={()=>{
+          setShadow(!shadow);setResume(0);setSpeed(shadow?settings.rate:0.85);setError("");
+        }}>影子跟读</button>
+        <select aria-label="整篇语速" disabled={busy || phase==="model"} value={speed} onChange={e=>setSpeed(Number(e.target.value))}>
+          {[...new Set([.75,.85,1,1.1,settings.rate])].sort((a,b)=>a-b).map(n=><option key={n} value={n}>{Number(n.toFixed(2))}×</option>)}
+        </select>
+        <button disabled={busy || phase==="model"} aria-pressed={loop} onClick={()=>setLoop(!loop)}>循环听</button>
+      </div>
       {phase==="result" && score && score.checks.length>0 && <p className="error">请回听核对：{score.checks.join(" · ")}</p>}
       <section className={`card readall-text${phase === "listening" ? " live" : ""}`}>
         <p lang="en" className={`guide-text ${guide.mode}`}>
           {sentences.map((line,i)=>{
             const start=offset;
             offset+=words(line).length;
-            return <span className="guide-line" key={i}>
+            return <span className={"guide-line"+(i===active?" current-line":"")} key={i}
+              role={busy?undefined:"button"} tabIndex={busy?undefined:0} aria-current={i===active?"step":undefined}
+              onClick={()=>void model(i)}
+              onKeyDown={e=>{if(e.key==="Enter" || e.key===" "){e.preventDefault();void model(i);}}}>
               {i>0 && " "}<GuidedLine line={line} mode={guide.mode} score={score} offset={start}/>
             </span>;
           })}
@@ -275,7 +373,7 @@ export default function ReadAll({
       {(phase === "listening" || phase === "processing") && (
         <p className="partial">{phase === "processing" ? "正在识别整段录音，稍等几秒…" : partial || "开始朗读，读完可点下方按钮结束"}</p>
       )}
-      {phase === "error" && <p className="error">{error}</p>}
+      {error && <p className="error">{error}</p>}
       {previous.length > 0 && phase !== "listening" && (
         <p className="note">
           之前：{previous.map((r) => `${new Date(r.date).getMonth() + 1}/${new Date(r.date).getDate()} ${r.grade}${r.wpm ? `（${r.wpm} 词/分）` : ""}`).join(" · ")}
@@ -297,7 +395,7 @@ export default function ReadAll({
       <div className="dock">
         {phase==="result" && sectionAction && <div className="lesson-actions">{sectionAction}</div>}
         <div className="mic-row">
-          <button className={`round${phase === "model" ? " go" : ""}`} onClick={model} disabled={phase === "listening" || phase === "processing"} aria-label="听示范">
+          <button className={`round${phase === "model" ? " go" : ""}`} onClick={()=>void model()} disabled={phase === "listening" || phase === "processing"} aria-label="听示范">
             <Icon name={phase === "model" ? "stop" : "headphones"} />
           </button>
           <button
@@ -314,7 +412,9 @@ export default function ReadAll({
           </button>
         </div>
         <p className="mic-caption">
-          {phase === "listening" ? "读完点一下结束" : phase === "model" ? "正在播放示范" : "左：听示范 · 中：开始录 · 右：回到逐句"}
+          {phase==="processing" ? "正在识别…" : phase==="listening" ? shadow ? "跟录中 · 点中间结束" : "读完点一下结束"
+            : phase==="model" ? "第 "+(active+1)+"/"+sentences.length+" 句 · 点左侧暂停"
+            : (resume?"续听第 "+(resume+1)+" 句":"听示范")+" · "+(shadow?"耳机跟录":"开始录")+" · 回到逐句"}
         </p>
       </div>
     </div>

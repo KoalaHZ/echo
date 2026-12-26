@@ -410,6 +410,10 @@ public class EchoSpeechPlugin extends Plugin {
 
     @PluginMethod
     public void listen(PluginCall call) {
+        if (call.getBoolean("shadow",false) && !builtin(call)) {
+            call.reject("影子录音需要内置识别引擎。");
+            return;
+        }
         if (getPermissionState("microphone") != PermissionState.GRANTED) {
             requestPermissionForAlias("microphone", call, "microphonePermission");
             return;
@@ -437,6 +441,7 @@ public class EchoSpeechPlugin extends Plugin {
             },
             maxSeconds,
             call.getInt("sentenceWords", 0),
+            call.getBoolean("shadow", false),
             new OfflineSpeech.Result<String>() {
                 @Override
                 public void ok(String text) {
