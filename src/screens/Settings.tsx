@@ -146,7 +146,7 @@ export default function SettingsScreen({ store }: { store: Store }) {
         />
         <Toggle
           label="显示朗读标记"
-          hint="粗体 = 重读，浅色 = 轻读，‿ = 连读，| = 停顿（按规则自动标出，供参考）"
+          hint="关闭后只显示原文。点练习页右上角可切换精读、跟读和自然模式。"
           on={s.marks}
           set={(v) => set("marks", v)}
         />

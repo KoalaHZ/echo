@@ -51,6 +51,63 @@ const assert = require("node:assert/strict");
       await tab(1);
       assert.equal(await page.locator(".next-lesson").count(),0);
     }
+    await prepare("w1-money",0);
+    const select = async (scope, name) => {
+      await page.click(scope+" .guide-picker");
+      await page.locator("dialog[open] .guide-option").filter({hasText:name}).click();
+    };
+    const fits = async (selector) => {
+      const widths=await page.locator(selector).evaluateAll(els=>els.map(el=>[el.clientWidth,el.scrollWidth]));
+      assert.ok(widths.length && widths.every(([w,s])=>w>0 && s<=w+1),selector+JSON.stringify(widths));
+    };
+    await select(".ph","精读");
+    await page.locator(".sentence .syllable").first().waitFor();
+    const hints = root => page.locator(root+" .stress,"+root+" .syllable").allTextContents();
+    const one = await hints(".sentence");
+    assert.ok(one.includes("thou") && one.includes("ten"));
+    await page.locator(".sentence .w").filter({hasText:"thousand"}).click();
+    await page.locator(".sheet .ipa").waitFor();
+    await page.keyboard.press("Escape");
+    await page.reload();
+    await page.locator(".sentence.detail").waitFor();
+    await shot("guide-single");
+    await button("整篇连读").click();
+    assert.deepEqual(await hints(".guide-line:first-child"),one);
+    assert.equal(await page.locator(".readall [aria-label='听示范']").count(),1);
+    assert.equal(await page.locator(".readall .guide-line").count(),10);
+    for (const width of [320,360,390,430]) {
+      await page.setViewportSize({width,height:width*2});
+      await fits(".readall,.readall-text,.readall-text p,.readall .dock,.readall .screen-head");
+      await shot("guide-"+width);
+      assert.ok(await page.locator(".readall .mic").evaluate(el=>{
+        const box=el.getBoundingClientRect();
+        return box.bottom<=innerHeight && box.top>=0 && el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+      }));
+    }
+    await page.click(".readall .guide-picker");
+    await shot("guide-modes");
+    await page.keyboard.press("Escape");
+    await page.locator(".readall .guide-picker").waitFor();
+    await select(".readall","自然");
+    assert.equal(await page.locator(".readall .stress,.readall .syllable,.readall i").count(),0);
+    await select(".readall","跟读");
+    assert.equal(await page.locator(".readall .syllable").count(),0);
+    assert.ok(await page.locator(".readall .stress").count()>0);
+    await page.evaluate(()=>window.calls=[]);
+    await button("听示范").click();
+    await page.waitForFunction(()=>window.calls.length===10 && !document.querySelector(".readall .go"));
+    assert.equal(await page.evaluate(()=>window.calls.every(([kind])=>kind==="play")),true);
+    await page.evaluate(()=>{ window.wrong=true; window.sampleSeconds=12; });
+    await button("开始整篇连读").click();
+    await page.locator(".readall-text .missed").first().waitFor();
+    await select(".readall","精读");
+    assert.equal(await page.locator(".readall .missed").count(),0);
+    await select(".readall","评分");
+    assert.ok(await page.locator(".readall .missed").count()>0);
+    await button("返回逐句").click();
+    await page.locator(".sentence.detail").waitFor();
+    await page.evaluate(()=>{window.wrong=false; window.sampleSeconds=undefined;});
+    console.log("PASS word lookup, persisted cues, 320-430px layouts, whole playback, isolated score and back");
     await prepare("workshop-bank-1",9);
     await button("自动跟读").click();
     await page.waitForSelector(".repeat-auto");

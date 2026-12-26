@@ -32,4 +32,12 @@ jobs:
           CHROME_BIN="$(command -v google-chrome)"
           export CHROME_BIN
           node scripts/check-back.cjs
+          export SCREEN_DIR="$RUNNER_TEMP/echo-screens"
           node scripts/check-next-lesson.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: echo-guide-screens
+          path: ${{ runner.temp }}/echo-screens/guide-*.png
+          retention-days: 2
+          if-no-files-found: ignore

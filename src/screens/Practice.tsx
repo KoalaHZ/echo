@@ -33,7 +33,7 @@ import {
   type useData,
 } from "../lib/store";
 import { words } from "../lib/text";
-import { annotate } from "../lib/prosody";
+import { useGuide, GuidedLine } from "../ReadingGuide";
 import { wordKey as keyOf } from "../lib/score";
 import { preloadDict } from "../lib/dict";
 import WordSheet from "../WordSheet";
@@ -89,6 +89,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   const [readAll, setReadAll] = useState(false);
   const [showFocus, setShowFocus] = useState(true);
   const mode = listenMode();
+  const guide = useGuide(store, score, !!run || phase === "listening" || phase === "processing");
   const first = useRef(true);
   const recordingId = useRef(0);
   /** Bumped to cancel whatever auto or whole-text run is in progress. */
@@ -539,9 +540,6 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   );
   const canPause = run === "auto" && phase === "result" && !!take;
   const tokens = words(sentence);
-  const display = score?.words ?? tokens.map((t) => ({ text: t, status: "plain" as const, heard: undefined }));
-  const marks = settings.marks ? annotate(tokens) : null;
-  const chunkSet = new Set(item?.chunks ?? []);
   const best = text.best[pos];
   const done = sentences.filter((_, i) => gradeValue(text.best[i]) >= 4).length;
   const totalWords = sentences.reduce((a, s) => a + words(s).length, 0);
@@ -554,7 +552,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         <button className="title-btn" onClick={() => go("texts")}>
           <span className="title">{text.title}</span>
           <span className="sub">
-            {text.bank ? `第 ${text.bank.batch} 组 · ` : ""}第 {pos + 1} / {sentences.length} 句 · {text.review && text.review.step <= 3 && text.review.due<=Date.now() ? "本轮通过 " + (text.round?.length ?? 0) : "已通过 " + done} 句
+            {settings.accent === "en-US" ? "美音" : "英音"} · {text.bank ? `第 ${text.bank.batch} 组 · ` : ""}第 {pos + 1} / {sentences.length} 句 · {text.review && text.review.step <= 3 && text.review.due<=Date.now() ? "本轮通过 " + (text.round?.length ?? 0) : "已通过 " + done} 句
           </span>
         </button>
         {regularCourse(text) && !text.bank && <button className="course-star"
@@ -562,7 +560,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
           aria-pressed={!!data.savedCourses?.includes(text.id)} onClick={() => update(d => toggleCourse(d, text.id))}>
           <Icon name="star" size={21} />
         </button>}
-        <span className="accent-chip">{settings.accent === "en-US" ? "美音" : "英音"}</span>
+        {guide.picker}
       </header>
       <ReadingClock days={data.readingMs} speaking={phase === "listening" ? speaking : undefined}
         busy={phase === "listening" || phase === "processing" || !!run} />
@@ -617,38 +615,14 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
             <button className="btn ghost" onClick={() => reveal(true)}>显示原句</button>
           </div>
         ) : <>
-        <p className={`sentence${display.length > 22 ? " xlong" : display.length > 14 ? " long" : ""}${marks ? " marked" : ""}`}>
-          {display.map((w, i) => {
-            const m = marks?.[i];
-            const cls = [
-              "w",
-              w.status,
-              chunkSet.has(i) ? (sounds ? "target" : "chunk") : "",
-              chunkSet.has(i) && chunkSet.has(i + 1) && !m?.pause ? "chunk-join" : "",
-              m?.weak && w.status === "plain" ? "weak" : "",
-              m?.focus ? "stress" : "",
-            ]
-              .filter(Boolean)
-              .join(" ");
-            return (
-              <span key={i} className="wwrap">
-                <button
-                  className={cls}
-                  onClick={() => {
-                    if (phase === "listening" || run) return;
-                    setSheet({ text: w.text, heard: w.heard });
-                    say(w.text.replace(/^[^\w']+|[^\w']+$/g, ""), Math.max(0.5, settings.rate * 0.8));
-                  }}
-                  title={w.heard ? `听成了：${w.heard}` : undefined}
-                >
-                  {faded && attempt >= 3 && i % 2 === 1 ? "____" : w.text}
-                  {w.heard && <small>{w.heard}</small>}
-                </button>
-                {m?.link && <i className="link">‿</i>}
-                {m?.pause && <i className="pause">|</i>}
-              </span>
-            );
-          })}
+        <p lang="en" className={`sentence guide-text ${guide.mode}${tokens.length > 22 ? " xlong" : tokens.length > 14 ? " long" : ""}`}>
+          <GuidedLine line={sentence} mode={guide.mode} score={score} chunks={item?.chunks}
+            sounds={sounds} faded={!!faded && attempt >= 3}
+            onWord={(word,heard)=>{
+              if (phase === "listening" || run) return;
+              setSheet({ text:word, heard });
+              say(word.replace(/^[^\w']+|[^\w']+$/g, ""), Math.max(0.5, settings.rate * 0.8));
+            }}/>
         </p>
         {settings.showZh && !(faded && attempt > 1) && item?.zh && (
           <p className="zh">
@@ -779,8 +753,8 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         {notice && <p className="notice">{notice}</p>}
         {phase === "idle" && mode !== "typed" && !run && !recall && (
           <p className="hint">
-            先听，再点麦克风跟读。{marks ? "粗体是重读词，浅色词轻读，‿ 连读，| 停顿。" : ""}
-            {chunkSet.size ? (sounds ? "高亮的是本课要练的音。" : "高亮的是要整块记住的语块。") : ""}
+            先听，再点麦克风跟读。点右上角切换朗读标记。
+            {guide.mode !== "plain" && item?.chunks?.length ? (sounds ? "高亮的是本课要练的音。" : "高亮的是要整块记住的语块。") : ""}
           </p>
         )}
         {run === "auto" && phase === "idle" && <p className="hint">自动跟读中 · 听一遍，再跟读</p>}

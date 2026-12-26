@@ -2,6 +2,7 @@
  * Whole-text reading: read the full text in one go, get one score, words per minute and the
  * recording. The weekly check passage is saved automatically, so you can hear your progress.
  */
+import { useGuide, GuidedLine } from "./ReadingGuide";
 import ReadingClock from "./ReadingClock";
 import { addReading } from "./lib/readingTime";
 import { useEffect, useRef, useState } from "react";
@@ -189,7 +190,8 @@ export default function ReadAll({
     onClose();
   }
 
-  const shown = score?.words ?? words(full).map((t) => ({ text: t, status: "plain" as const, heard: undefined }));
+  const guide = useGuide(store, phase==="result" ? score : null, phase==="listening" || phase==="processing");
+  let offset = 0;
   const systemEngine = settings.engine === "system" && mode === "native";
 
   return (
@@ -201,6 +203,7 @@ export default function ReadAll({
             {text.title} · {total} 词
           </p>
         </div>
+        {guide.picker}
         <button className="icon-btn" onClick={close} aria-label="关闭">
           <Icon name="close" />
         </button>
@@ -210,19 +213,19 @@ export default function ReadAll({
       <p className="lead">
         {weekly
           ? "内置引擎下，文本覆盖达到 80% 会自动保存每周录音。"
-          : "逐句练熟后，把全文一口气读下来：不停顿、不回读，像在讲话。"}
+          : "先听示范，再按意群连贯朗读，停顿时自然换气。"}
         {systemEngine && " 手机系统识别遇到停顿会提前结束，整篇连读建议在设置里改用内置引擎。"}
       </p>
       {phase==="result" && score && score.checks.length>0 && <p className="error">请回听核对：{score.checks.join(" · ")}</p>}
       <section className={`card readall-text${phase === "listening" ? " live" : ""}`}>
-        <p>
-          {shown.map((w, i) => (
-            <span key={i}>
-              <span className={`w ${w.status}`} title={w.heard ? `听成了：${w.heard}` : undefined}>
-                {w.text}
-              </span>{" "}
-            </span>
-          ))}
+        <p lang="en" className={`guide-text ${guide.mode}`}>
+          {sentences.map((line,i)=>{
+            const start=offset;
+            offset+=words(line).length;
+            return <span className="guide-line" key={i}>
+              <GuidedLine line={line} mode={guide.mode} score={score} offset={start}/>
+            </span>;
+          })}
         </p>
       </section>
 
