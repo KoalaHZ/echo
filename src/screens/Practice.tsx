@@ -2,7 +2,7 @@ import { lessonOrder, openNextLesson } from "../lib/lessonOrder";
 import { afterAttempt, lineCounts, courseCounts, savePhrase, updateWeak } from "../lib/drills";
 import { executiveTones, executiveTips } from "../content/executive";
 import ReadingClock from "../ReadingClock";
-import { addReading } from "../lib/readingTime";
+import { recordTime } from "../lib/readingTime";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { recordCourse, regularCourse, toggleCourse } from "../lib/courseFinder";
 import { toneNames, toneTips } from "../content/tone";
@@ -320,7 +320,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
       if (current !== recordingId.current) return null;
       if (!hasSpeech(heard)) throw Error("没听清，请重新跟读。本次不计分。");
       const timing = lastRoute?.reading;
-      if (timing) update(d => ({...d, readingMs:addReading(d.readingMs, timing)}));
+      if (timing) update(d => recordTime(d,timing,"single"));
       const s = finish(heard);
       setHasRecording(lastRoute?.route === "builtin");
       if (settings.pronunciation !== false && lastRoute?.route === "builtin" && lastRoute.takeId)
@@ -562,7 +562,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
         </button>}
         {guide.picker}
       </header>
-      <ReadingClock days={data.readingMs} speaking={phase === "listening" ? speaking : undefined}
+      <ReadingClock days={data.readingMs} detail={data.readingDetail} speaking={phase === "listening" ? speaking : undefined}
         busy={phase === "listening" || phase === "processing" || !!run} />
       <div className="modes" role="group" aria-label="练习模式">
         {[false, true].map(hidden => (

@@ -31,3 +31,5 @@
   .reading-sheet { padding-inline:12px; }
   .reading-sheet li { gap:4px; font-size:12px; }
 }
+.time-breakdown { display:grid; grid-template-columns:1fr auto; align-items:center; gap:8px; font-size:13px; padding:12px; margin-top:10px; border-radius:12px; background:var(--bg); }
+.time-breakdown :nth-child(even) { text-align:right; color:var(--accent); }

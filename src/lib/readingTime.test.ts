@@ -52,3 +52,20 @@ test("old backups, undo, subsequent attempts and restored reading time", () => {
   for (const invalid of invalidDays)
     assert.throws(() => pack({...data, readingMs:invalid}, false));
 });
+
+import { recordTime,activity } from "./readingTime";
+test("an overnight recording splits time, counts once, and includes earlier time without guessing its type",()=>{
+  const t=builtins()[0];
+  const old:Data={version:1,settings:{...DEFAULT_SETTINGS,modelVolume:160,replayVolume:0},texts:[t],
+    currentId:t.id,words:{},days:{},bankCursor:{},mistakes:{},readings:[],readingMs:{"2027-01-02":2000}};
+  const d=recordTime(recordTime(recordTime(old,{start:midnight-500,ms:2000},"shadow"),
+    {start:midnight+5000,ms:1000},"single"),{start:midnight+7000,ms:3000},"passage");
+  const restored=unpack(pack(d,false));
+  const a=activity(restored.readingMs!,restored.readingDetail!,midnight);
+  assert.equal(a.streak,3);
+  assert.deepEqual(a.sum,{single:1000,passage:3000,shadow:1500,lines:1,passages:1,shadows:0});
+  assert.equal(activity(d.readingMs!,d.readingDetail!,midnight,-1).legacy,2000);
+  assert.equal(restored.settings.replayVolume,0);
+  assert.throws(()=>pack({...d,settings:{...d.settings,modelVolume:201}},false));
+  assert.throws(()=>pack({...d,readingDetail:{bad:a.sum}},false));
+});

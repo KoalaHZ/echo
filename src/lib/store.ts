@@ -108,6 +108,7 @@ export interface Data {
   currentId: string;
   words: Record<string, WeakWord>;
   days: Record<string, DayStats>;
+  readingDetail?: import("./readingTime").DailyDetail;
   readingMs?: import("./readingTime").ReadingDays;
   /** Next sentence position per sentence-bank topic|level. */
   bankCursor: Record<string, number>;

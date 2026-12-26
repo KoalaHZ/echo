@@ -46,3 +46,43 @@ export function clock(ms: number) {
   const s = Math.floor(ms / 1000);
   return (s >= 3600 ? Math.floor(s/3600) + ":" : "") + pad(Math.floor(s/60)%60) + ":" + pad(s%60);
 }
+
+export const kinds = ["single","passage","shadow"] as const;
+type Kind = typeof kinds[number];
+type Detail = Record<Kind,number> & { lines:number; passages:number; shadows:number };
+export type DailyDetail = Record<string,Detail>;
+const empty = ():Detail=>({single:0,passage:0,shadow:0,lines:0,passages:0,shadows:0});
+
+// The time is split at midnight. Each successful recording counts once, on its start day.
+export function recordTime<T extends { readingMs?:ReadingDays; readingDetail?:DailyDetail }>(
+  d:T, span:ReadingSpan, kind:Kind
+):T {
+  const readingDetail = {...d.readingDetail};
+  const start = dateKey(new Date(span.start));
+  const unit = kind==="single" ? "lines" : kind==="passage" ? "passages" : "shadows";
+  for(const [day,ms] of Object.entries(addReading({},span))){
+    const row = {...empty(),...readingDetail[day]};
+    row[kind]+=ms;
+    if(day===start) row[unit]++;
+    readingDetail[day]=row;
+  }
+  return {...d,readingMs:addReading(d.readingMs,span),readingDetail};
+}
+
+export function activity(totals:ReadingDays, details:DailyDetail, now:number, offset=0) {
+  const week=readingWeek(totals,now,offset);
+  const sum=empty();
+  for(const {key} of week.days){
+    const row=details[key];
+    if(row) for(const k of Object.keys(sum) as (keyof Detail)[]) sum[k]+=row[k];
+  }
+  const date=new Date(now);
+  date.setHours(12,0,0,0);
+  if(!totals[dateKey(date)]) date.setDate(date.getDate()-1);
+  let streak=0;
+  while((totals[dateKey(date)]??0)>0){
+    streak++;
+    date.setDate(date.getDate()-1);
+  }
+  return {sum,streak,legacy:Math.max(0,week.total-sum.single-sum.passage-sum.shadow)};
+}

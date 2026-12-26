@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
 import { onBack } from "./lib/back";
-import { clock, dateKey, level, readingWeek, type ReadingDays } from "./lib/readingTime";
+import { activity, type DailyDetail, clock, dateKey, level, readingWeek, type ReadingDays } from "./lib/readingTime";
 import "./reading-clock.css";
 
 const weekdays = ["周一","周二","周三","周四","周五","周六","周日"];
 const shortDate = (key: string) => key.slice(5).replace("-", "/");
 
-export default function ReadingClock({ days = {}, speaking, busy }: {
-  days?: ReadingDays; speaking?: number; busy: boolean;
+export default function ReadingClock({ days = {}, detail={}, speaking, busy }: {
+  days?: ReadingDays; detail?: DailyDetail; speaking?: number; busy: boolean;
 }) {
   const [now, setNow] = useState(Date.now);
   const [offset, setOffset] = useState<number | null>(null);
@@ -34,6 +34,7 @@ export default function ReadingClock({ days = {}, speaking, busy }: {
   const key = dateKey(new Date(now));
   const today = days[key] ?? 0;
   const week = readingWeek(days, now, offset ?? 0);
+  const {sum,streak,legacy} = opened ? activity(days,detail,now,offset??0) : {sum:null,streak:0,legacy:0};
   const date = week.days[0].key;
   const previous = Object.keys(days).some(k => k < date);
   const target = [10,20,30].find(n => n * 60000 > today);
@@ -72,7 +73,14 @@ export default function ReadingClock({ days = {}, speaking, busy }: {
           <b>{day>key ? "—" : clock(ms)}</b>
           <span>{ms ? level(ms) : "—"}</span>
         </li>)}</ol>
-        <p className="note">按手机当地时间统计，零点换日，周一开始新一周。逐句跟读和整篇连读在识别到语音后计入，包含自然停顿。听示范、回放和等待不计时。</p>
+        {sum && <div className="time-breakdown">
+          <b>本周明细{offset ? "（所选周）" : ""}</b><span>当前连续练习 {streak} 天</span>
+          <span>单句 · {sum.lines} 次</span><b>{clock(sum.single)}</b>
+          <span>整篇 · {sum.passages} 次</span><b>{clock(sum.passage)}</b>
+          <span>影子跟录 · {sum.shadows} 次</span><b>{clock(sum.shadow)}</b>
+          {legacy>0 && <><span>升级前未分类</span><b>{clock(legacy)}</b></>}
+        </div>}
+        <p className="note">按本地时间零点换日，周一开始新一周。识别到语音才累计，含自然停顿。听示范、未录音跟读、回放和等待不计时。跨日录音按开始日计一次。</p>
       </section>
     </div>}
   </>;

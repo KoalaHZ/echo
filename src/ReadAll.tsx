@@ -4,7 +4,7 @@
  */
 import { useGuide, GuidedLine } from "./ReadingGuide";
 import ReadingClock from "./ReadingClock";
-import { addReading } from "./lib/readingTime";
+import { recordTime } from "./lib/readingTime";
 import { useEffect, useRef, useState } from "react";
 import { onBack } from "./lib/back";
 import { Icon } from "./Icon";
@@ -163,7 +163,7 @@ export default function ReadAll({
       if (run!==modelRun.current) return;
       setCanReplay(lastRoute?.route === "builtin");
       const timing = lastRoute?.reading;
-      if (timing && hasSpeech(heard)) update(d => ({...d, readingMs:addReading(d.readingMs, timing)}));
+      if (timing && hasSpeech(heard)) update(d => recordTime(d,timing,"passage"));
       done(heard);
     } catch (e) {
       if (run!==modelRun.current) return;
@@ -208,7 +208,7 @@ export default function ReadAll({
           <Icon name="close" />
         </button>
       </header>
-      <ReadingClock days={data.readingMs} speaking={phase === "listening" ? speaking : undefined}
+      <ReadingClock days={data.readingMs} detail={data.readingDetail} speaking={phase === "listening" ? speaking : undefined}
         busy={phase === "listening" || phase === "processing" || phase === "model"} />
       <p className="lead">
         {weekly

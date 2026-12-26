@@ -18,6 +18,9 @@ export function validateData(d: unknown): asserts d is Data {
       !Array.isArray(d.texts) || !d.texts.length || !Array.isArray(d.readings)) throw Error("数据格式不支持");
   if (d.readingMs !== undefined && (!obj(d.readingMs) ||
     !Object.entries(d.readingMs).every(([key, value]) => validKey(key) && count(value) && value <= 172800000))) fail();
+  if (d.readingDetail !== undefined && (!obj(d.readingDetail) ||
+      !Object.entries(d.readingDetail).every(([day,row])=>validKey(day) && obj(row) &&
+        ["single","passage","shadow","lines","passages","shadows"].every(k=>count(row[k]) && row[k]<=172800000)))) fail();
   if (d.speaking !== undefined && !map(d.speaking, v =>
     obj(v) && count(v.tries) && typeof v.complete === "boolean" && n(v.date))) fail();
   if (d.vocabulary !== undefined) {
