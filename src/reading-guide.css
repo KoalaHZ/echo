@@ -50,8 +50,14 @@ dialog.guide-sheet {
   padding-inline:.045em; margin-inline:0; border-radius:4px;
 }
 .sentence.guide-text .w { flex:none; width:max-content; }
-.guide-text .w:not(.oversize)>span { white-space:nowrap; }
-.guide-text .w.oversize { overflow-wrap:anywhere; }
+.guide-text .w>span { overflow-wrap:anywhere; }
+.guide-text .w small { max-width:min(9em, 55vw); }
+.guide-text .wwrap { break-inside:avoid; }
+.readall .guide-text .wwrap { vertical-align:top; }
+.guide-text { display:block; overflow-wrap:anywhere; }
+.readall > * { flex-shrink:0; }
+.readall .heard,.feedback .heard { min-width:0; overflow-wrap:anywhere; }
+.compare { flex-wrap:wrap; }
 .guide-text .wwrap:has(.link) { margin-right:-.16em; }
 .guide-text .wwrap:has(.pause) { margin-right:.04em; }
 .guide-text .wwrap:has(.intonation) { margin-right:.1em; }
