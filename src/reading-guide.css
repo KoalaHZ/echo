@@ -78,3 +78,7 @@ dialog.guide-sheet {
 .guide-line[role=button] { cursor:pointer; }
 .current-line .wwrap { background:#fff0ba; border-radius:4px; box-shadow:inset 0 -2px #dda739; }
 .current-line .wwrap .w { color:#263937; opacity:1; }
+.focus-practice { margin:.5rem 0; }
+.focus-practice [role=group] { display:flex; gap:5px; flex-wrap:wrap; margin:.5rem 0; }
+.focus-practice button { max-width:100%; overflow-wrap:anywhere; }
+.guide-text .w.contrast-word { color:var(--ink); background:#ffedac; border-radius:5px; }

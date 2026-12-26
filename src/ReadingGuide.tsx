@@ -69,13 +69,13 @@ export function useGuide(store:Store, score:Score|null, busy:boolean) {
 
 type Props = {
   line:string; mode:Mode; score?:Score|null; offset?:number;
-  chunks?:number[]; sounds?:boolean; faded?:boolean;
+  focusAt?:number; chunks?:number[]; sounds?:boolean; faded?:boolean;
   onWord?:(text:string,heard?:string)=>void;
 };
 
 // The same renderer for one sentence and each line within a longer reading.
 // A separate wrapper keeps a partially underlined word together in flex buttons.
-export function GuidedLine({line,mode,score,offset=0,chunks,sounds,faded,onWord}:Props) {
+export function GuidedLine({line,mode,score,offset=0,focusAt,chunks,sounds,faded,onWord}:Props) {
   const [ipa,setIpa] = useState<(word:string)=>string>(()=>()=>"");
   useEffect(()=>{
     if(mode!=="detail") return;
@@ -95,7 +95,8 @@ export function GuidedLine({line,mode,score,offset=0,chunks,sounds,faded,onWord}
     const cls = ["w",item?.status ?? "plain",
       chunk && (sounds?"target":"chunk"),
       chunk && chunks?.includes(i+1) && !cue?.pause && "chunk-join",
-      cue?.focus && "stress",detail && cue?.weak && "weak",
+      focusAt===i && "contrast-word", (focusAt===undefined ? cue?.focus : focusAt===i) && "stress",
+      detail && cue?.weak && focusAt!==i && "weak",
     ].filter(Boolean).join(" ");
     const [a,b,c] = detail && !hidden ? syllable(word,ipa(word)) : [word,"",""];
     const content = <span>{hidden ? "____" : b ? <>{a}<span className="syllable">{b}</span>{c}</> : word}</span>;

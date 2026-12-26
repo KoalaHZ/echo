@@ -88,6 +88,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   const [run, setRun] = useState<"auto" | "all" | null>(null);
   const [finishedAuto, setFinishedAuto] = useState(false);
   const [readAll, setReadAll] = useState(false);
+  const [contrast,setContrast]=useState<{line:string;index:number}>();
   const [showFocus, setShowFocus] = useState(true);
   const mode = listenMode();
   const guide = useGuide(store, score, !!run || phase === "listening" || phase === "processing");
@@ -541,6 +542,16 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
   );
   const canPause = run === "auto" && phase === "result" && !!take;
   const tokens = words(sentence);
+  const contrastOn=toneDrill && !recall && !run && contrast?.line===sentence;
+  const chosen=contrastOn ? contrast?.index : undefined;
+  const emphasis=chosen===undefined?"":tokens[chosen]?.replace(/[^a-z0-9'-]/gi,"").toLowerCase();
+  const prompts:Record<string,string>={
+    waive:"强调免收，表明只打折还不够。",prepayment:"明确指提前还款，区别于其他费用。",
+    before:"突出先后顺序，先满足条件再行动。",today:"明确是今天，时间不能往后推。",
+    only:"强调范围有限，后面的条件要说清楚。",we:"强调我方立场，和对方的责任作区分。",
+    you:"突出对方的责任，注意别让语气像指责。",not:"明确否定，稍稍拉长，避免显得生硬。",
+    deadline:"强调截止时间，提醒对方给出具体日期。",written:"强调书面确认，口头答复还不够。",
+  };
   const best = text.best[pos];
   const done = sentences.filter((_, i) => gradeValue(text.best[i]) >= 4).length;
   const totalWords = sentences.reduce((a, s) => a + words(s).length, 0);
@@ -617,7 +628,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
           </div>
         ) : <>
         <p lang="en" className={`sentence guide-text ${guide.mode}${tokens.length > 22 ? " xlong" : tokens.length > 14 ? " long" : ""}`}>
-          <GuidedLine line={sentence} mode={guide.mode} score={score} chunks={item?.chunks}
+          <GuidedLine focusAt={guide.mode==="result"?undefined:chosen} line={sentence} mode={guide.mode} score={score} chunks={item?.chunks}
             sounds={sounds} faded={!!faded && attempt >= 3}
             onWord={(word,heard)=>{
               if (phase === "listening" || run) return;
@@ -625,6 +636,19 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
               say(word.replace(/^[^\w']+|[^\w']+$/g, ""), Math.max(0.5, settings.rate * 0.8));
             }}/>
         </p>
+        {toneDrill && !recall && !run && <div className="focus-practice">
+          {phase!=="listening" && phase!=="processing" && <>
+            <button aria-expanded={contrastOn} onClick={()=>setContrast(contrastOn?undefined:{
+              line:sentence,index:Math.max(0,tokens.findIndex(w=>w.length>=4 && !/^(could|would|should|will|that|have|this|there|with|from|please)$/i.test(w)))})}>
+              {contrastOn?"收起重音练习":"商务重音练习"}</button>
+            {contrastOn && <div role="group" aria-label="选择要强调的词">
+              {tokens.map((word,index)=><button key={index} aria-pressed={index===chosen}
+                onClick={()=>setContrast({line:sentence,index})}>{word}</button>)}
+            </div>}
+          </>}
+          {chosen!==undefined && <p className="note">重读 <b lang="en">{tokens[chosen]}</b>　{prompts[emphasis]??"把这个词读得稍长，更突出。换一个词再录，比较听感。"}
+            {phase!=="listening" && " 只改变练习提示，示范与评分不变。"}</p>}
+        </div>}
         {settings.showZh && !(faded && attempt > 1) && item?.zh && (
           <p className="zh">
             {item.zh}
