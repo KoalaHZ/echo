@@ -39,6 +39,7 @@ import { preloadDict } from "../lib/dict";
 import WordSheet from "../WordSheet";
 import Pronunciation from "../Pronunciation";
 import { PronunciationSession } from "../lib/pronunciation";
+import CompareTake from "../CompareTake";
 import ReadAll from "../ReadAll";
 import { onBack, pending } from "../lib/back";
 import { openBank } from "../lib/bankActions";
@@ -714,11 +715,12 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
             <div className="heard">
               {hasRecording && (
                 <div className="compare">
+                  {!run && !readAll && <CompareTake key={sentence} lines={[sentence]} accent={settings.accent} rate={settings.rate} onError={setNotice}/>}
                   <button disabled={!!run} className={`btn ghost${playing === "normal" ? " active" : ""}`} onClick={() => play("normal")}>
                     <Icon name="play" size={16} /> 原句
                   </button>
                   <button
-                    className={`btn ghost${replaying ? " active" : ""}`}
+                    disabled={!!run} className={`btn ghost${replaying ? " active" : ""}`}
                     onClick={async () => {
                       setReplaying("me");
                       try {
@@ -838,7 +840,7 @@ export default function Practice({ store, go }: { store: Store; go: (t: Tab) => 
           onClose={() => setSheet(null)}
         />
       )}
-      {readAll && <ReadAll sectionAction={sectionAction(false)} store={store} text={text} sentences={sentences} onClose={() => setReadAll(false)} />}
+      {readAll && <ReadAll onTake={()=>{setHasRecording(false);setTake(undefined);}} sectionAction={sectionAction(false)} store={store} text={text} sentences={sentences} onClose={() => setReadAll(false)} />}
     </div>
   );
 }

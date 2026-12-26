@@ -3,6 +3,7 @@
  * recording. The weekly check passage is saved automatically, so you can hear your progress.
  */
 import { useGuide, GuidedLine } from "./ReadingGuide";
+import CompareTake from "./CompareTake";
 import ReadingClock from "./ReadingClock";
 import { recordTime } from "./lib/readingTime";
 import { useEffect, useRef, useState } from "react";
@@ -33,6 +34,7 @@ export default function ReadAll({
   store,
   text,
   sentences,
+  onTake,
   onClose,
   sectionAction,
 }: {
@@ -40,6 +42,7 @@ export default function ReadAll({
   store: Store;
   text: PracticeText;
   sentences: string[];
+  onTake: () => void;
   onClose: () => void;
 }) {
   const { data, update } = store;
@@ -143,6 +146,8 @@ export default function ReadAll({
     const run=++modelRun.current;
     await stopSpeaking();
     if (run!==modelRun.current) return;
+    onTake();
+    setCanReplay(false);
     setScore(null);
     setError("");
     setPartial("");
@@ -251,6 +256,7 @@ export default function ReadAll({
                 : ""}
             </p>
             <div className="compare">
+              {canReplay && <CompareTake lines={sentences} accent={settings.accent} rate={settings.rate} onError={setSaveNote}/>}
               {canReplay && (
                 <button className="btn ghost" onClick={() => playMyRecording().catch((e) => setSaveNote(String(e?.message ?? e)))}>
                   <Icon name="speaker" size={16} /> 我的录音

@@ -216,8 +216,14 @@ export async function cancelListening(): Promise<void> {
  * the user can act on when the phone cannot speak English at all.
  */
 export async function speak(text: string, lang: Accent, rate: number): Promise<string> {
+  const ticket=playbackEpoch+1;
   await stopSpeaking();
+  return speakCurrent(text,lang,rate,ticket);
+}
+async function speakCurrent(text:string,lang:Accent,rate:number,ticket:number){
+  if(ticket!==playbackEpoch) return lang;
   if (modelVoices && (await playModelVoice(text, lang, rate, modelVolume))) return lang;
+  if(ticket!==playbackEpoch) return lang;
   if (isNative) {
     try {
       return (await EchoSpeech.speak({ volume:modelVolume, text: speakable(text), lang, rate, engine })).lang;
@@ -247,6 +253,11 @@ export function prefetch(text: string, lang: Accent, rate: number): void {
 
 /** Play back the user's last attempt (built-in engine only). */
 export async function playMyRecording(): Promise<void> {
+  const ticket=playbackEpoch+1;
+  await stopSpeaking();
+  if(ticket===playbackEpoch)await playCurrentRecording();
+}
+async function playCurrentRecording(): Promise<void> {
   if (!isNative) return;
   try {
     await EchoSpeech.playRecording({volume:replayVolume});
@@ -256,6 +267,7 @@ export async function playMyRecording(): Promise<void> {
 }
 
 export async function stopSpeaking(): Promise<void> {
+  playbackEpoch++;
   stopModelVoice();
   if (isNative) await EchoSpeech.stopSpeaking().catch(() => null);
   else if ("speechSynthesis" in window) speechSynthesis.cancel();
@@ -317,4 +329,30 @@ export async function assessmentPcm(takeId: string) {
 export async function replayWord(takeId: string, start: number, end: number) {
   await stopSpeaking();
   await EchoSpeech.playWord({ volume:replayVolume,takeId, startMs: Math.round(1000 * start), endMs: Math.round(1000 * end) });
+}
+
+// One owner across model audio, native playback and recording. A competing request
+// invalidates every remaining step even if a stopped utterance resolves normally.
+let playbackEpoch=0;
+export async function compareTake(lines:string[],accent:Accent,rate:number,stage:(s:string)=>void) {
+  const wait=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
+  const ticket=playbackEpoch+1;
+  stage("1/3 示范");
+  await stopSpeaking();
+  for(let n=0;n<3;n++){
+    if(ticket!==playbackEpoch) return;
+    if(n===1){
+      stage("2/3 我的录音");
+      await playCurrentRecording();
+    } else {
+      stage(n?"3/3 再听示范":"1/3 示范");
+      for(let i=0;i<lines.length;i++){
+        if(ticket!==playbackEpoch) return;
+        if(lines[i+1])prefetch(lines[i+1],accent,rate);
+        await speakCurrent(lines[i],accent,rate,ticket);
+        if(i+1<lines.length && ticket===playbackEpoch)await wait(210);
+      }
+    }
+    if(n<2 && ticket===playbackEpoch)await wait(380);
+  }
 }
