@@ -69,4 +69,23 @@ public class VoiceGateTest {
         assertFalse(gate.speaking());
     }
 
+
+    @Test public void keepSoftEndingButTrimTheWait() {
+        SentenceEndpoint gate=new SentenceEndpoint(20,4);
+        run(gate,12,.018);
+        run(gate,40,.105);
+        run(gate,7,.026);
+        assertEquals(450,tail(gate,.018));
+        assertTrue(gate.trimFrames() <= 15);
+        assertTrue(gate.trimFrames() > 0);
+    }
+
+    @Test public void firstSyllableRisingDuringCalibrationIsSpeech() {
+        SentenceEndpoint gate=new SentenceEndpoint(20,4);
+        for(double rms:new double[]{.013,.037,.056,.061,.065,.060,.053,.059})
+            assertFalse(gate.accept(rms));
+        assertTrue(gate.speaking());
+        run(gate,32,.065);
+        assertEquals(660,tail(gate,.013));
+    }
 }

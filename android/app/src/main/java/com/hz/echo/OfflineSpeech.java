@@ -467,12 +467,8 @@ public class OfflineSpeech {
                 float[] all = new float[MIC_RATE * (Math.max(5, Math.min(120, maxSeconds)) + 2)];
                 int n = 0;
                 float[] buf = new float[frame];
-                double floor = 0;
-                int calib = 0;
-                int loud = 0;
-                int quiet = 0;
+                SentenceEndpoint endpoint = new SentenceEndpoint(maxSeconds, sentenceWords);
                 int speechStart = -1;
-                int firstLoudFrame = 0;
                 int frames = 0;
                 while (!stopRequested && !cancelRequested && n + frame < all.length) {
                     if (shadow && frames % 15 == 0 && !headphoneRoute())
@@ -485,25 +481,11 @@ public class OfflineSpeech {
                     double sum = 0;
                     for (int i = 0; i < got; i++) sum += buf[i] * buf[i];
                     double rms = Math.sqrt(sum / got);
-                    // A fast first syllable must not set the noise floor for the entire take.
-                    if (calib < 8 && rms < 0.012) {
-                        floor = (floor * calib + rms) / (calib + 1);
-                        calib++;
-                    }
-                    double start = Math.max(floor * 3, 0.012);
-                    double keep = Math.max(floor * 2, 0.007);
                     if (frames % 2 == 0) events.onLevel(Math.min(1, rms * 12));
-                    if (speechStart < 0) {
-                        loud = rms > start ? loud + 1 : 0;
-                        if (loud >= 3) {
-                            speechStart = Math.max(0, n - got * 6);
-                            firstLoudFrame = frames - 2;
-                            events.onState("speaking");
-                        } else if (frames > 7000 / 30) break; // nothing said in 7 s
-                    } else {
-                        quiet = rms < keep ? quiet + 1 : 0;
-                        int spoken = frames - firstLoudFrame + 1 - quiet;
-                        if (quiet >= SentenceEndpoint.silenceFrames(maxSeconds, sentenceWords, spoken)) break;
+                    if (endpoint.accept(rms)) break;
+                    if (speechStart < 0 && endpoint.speaking()) {
+                        speechStart = Math.max(0, n - frame * (endpoint.speechFrames()+3));
+                        events.onState("speaking");
                     }
                 }
                 rec.stop();
@@ -519,7 +501,7 @@ public class OfflineSpeech {
                     return;
                 }
                 // Preserve pauses inside the reading. Exclude the trailing wait from playback and WPM.
-                int end = Math.max(speechStart + 1, n - Math.max(0, quiet - 4) * frame);
+                int end = Math.max(speechStart + 1, n - endpoint.trimFrames() * frame);
                 float[] speech = Arrays.copyOfRange(all, speechStart, end);
                 lastRecording = speech;
                 takeId = id;
